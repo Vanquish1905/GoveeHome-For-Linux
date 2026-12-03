@@ -110,7 +110,7 @@ MODELS: dict[str, ModelInfo] = {
     "H6066": _m("Glide Hexa Pro", 10, False),
     "H6067": _m("Glide Triangle Light Panels", 10, False),
     "H6069": _m("Glide Lively Hexa", 10, False),
-    "H610A": _m("Glide Lively Wall Lights", 6, False),
+    "H610A": _m("Glide Lively Wall Lights", 6, True),
     "H610B": _m("Music Wall Lights", 6, False),
     # Bulbs, downlights
     "H6006": _m("Smart LED Bulb"),
