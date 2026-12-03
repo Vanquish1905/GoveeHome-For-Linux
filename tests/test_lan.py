@@ -98,3 +98,9 @@ def test_client_talks_to_a_light():
         stop.set()
         client.stop()
         thread.join(2)
+
+
+def test_broadcast_addresses_are_ipv4_and_skip_loopback():
+    for address in lan.broadcast_addresses():
+        socket.inet_aton(address)
+        assert not address.startswith("127.") and address != "255.255.255.255"

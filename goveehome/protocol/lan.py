@@ -3,7 +3,7 @@
 Lights with "LAN Control" switched on in the phone app listen for JSON over
 UDP:
 
-* discovery: multicast ``scan`` to 239.255.255.250:4001
+* discovery: ``scan`` to 239.255.255.250:4001, and broadcast for networks that drop multicast
 * replies:   the light answers on UDP port 4002 of the asking machine
 * commands:  unicast to <light ip>:4003
 
@@ -12,6 +12,7 @@ Nothing here needs an account or internet access.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import logging
 import socket
@@ -25,9 +26,25 @@ from goveehome.protocol import razer
 log = logging.getLogger(__name__)
 
 MULTICAST_GROUP = "239.255.255.250"
+SIOCGIFBRDADDR = 0x8919
 SCAN_PORT = 4001
 LISTEN_PORT = 4002
 CONTROL_PORT = 4003
+
+
+def broadcast_addresses() -> list[str]:
+    """Broadcast address of each network this machine is on (lights ignore 255.255.255.255)."""
+    found = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        for _, name in socket.if_nameindex():
+            try:
+                req = fcntl.ioctl(sock.fileno(), SIOCGIFBRDADDR, struct.pack("256s", name.encode()[:15]))
+            except OSError:
+                continue  # no IPv4 address or no broadcast (loopback, VPN)
+            address = socket.inet_ntoa(req[20:24])
+            if address != "0.0.0.0" and address not in found:
+                found.append(address)
+    return found
 
 
 def build_message(cmd: str, data: dict | None = None) -> bytes:
@@ -117,6 +134,7 @@ class LanClient:
             return True
         self._tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         self._tx.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+        self._tx.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         try:
             rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
             rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -168,6 +186,9 @@ class LanClient:
     def scan(self, extra_hosts: Sequence[str] = ()) -> None:
         msg = scan_message()
         self._send(msg, (MULTICAST_GROUP, SCAN_PORT))
+        # mesh routers often filter multicast; lights answer a broadcast on their network as well
+        for address in broadcast_addresses():
+            self._send(msg, (address, SCAN_PORT))
         for host in extra_hosts:
             self._send(msg, (host, SCAN_PORT))
 
