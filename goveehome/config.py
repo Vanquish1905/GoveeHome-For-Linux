@@ -84,6 +84,7 @@ DEFAULTS: dict = {
     "power": {
         "off_on_sleep": False,
         "on_on_wake": False,
+        "off_at_exit": [],        # lights switched off at the last shutdown
     },
     "updates": {
         "auto_check": True,       # look for a new version on GitHub once a day
