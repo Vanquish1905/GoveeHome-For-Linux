@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -78,6 +79,7 @@ class Application(Adw.Application):
         self._held = False
         self._timers: dict[str, tuple[int, float]] = {}
         self._asleep: dict = {}
+        self._terminating = False
         self.power = None
         self.scheduler = None
         self.restart_requested = False
@@ -133,11 +135,15 @@ class Application(Adw.Application):
         from goveehome.power import PowerWatcher
         self.power = PowerWatcher(self._on_sleep, self._on_wake)
         self.power.start()
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, self._on_terminate)
 
         from goveehome.schedules import Scheduler
         self.scheduler = Scheduler(self.config, self.manager,
                                    start_show=lambda kind: GLib.idle_add(lambda: (self.start_show(kind), False)[1]))
         self.scheduler.start()
+
+        # lights switched off at the last shutdown come on again before a show resumes
+        GLib.timeout_add_seconds(2, lambda: (self._restore_after_session_end(), False)[1])
 
         bg = self.config.section("background")
         resume_once = bg.get("resume_once")
@@ -174,7 +180,8 @@ class Application(Adw.Application):
 
     def do_shutdown(self):
         for engine in self.engines.values():
-            engine.stop()
+            # logging out: don't hold it up waiting on the capture
+            engine.stop(wait=not self._terminating)
         if self.power:
             self.power.stop()
         if self.scheduler:
@@ -355,9 +362,12 @@ class Application(Adw.Application):
 
     # sleep / wake -------------------------------------------------------------------
     def _on_sleep(self):
+        if self._terminating:
+            return
         power = self.config.section("power")
         running = next((k for k, e in self.engines.items() if e.running), None)
-        on = [d.id for d in self.manager.list() if d.state.on]
+        # not heard from yet counts as on: switching off a light that is off does no harm
+        on = [d.id for d in self.manager.list() if d.state.on is not False]
         self._asleep = {"show": running, "on": on}
         if running:
             self.engines[running].stop(wait=True)
@@ -383,6 +393,56 @@ class Application(Adw.Application):
             return GLib.SOURCE_REMOVE
         # the network needs a few seconds after resume
         GLib.timeout_add_seconds(4, restore)
+
+    # log out / shut down -----------------------------------------------------
+    def _on_terminate(self):
+        """SIGTERM when logging out or shutting down: the desktop stops us before PrepareForShutdown."""
+        if self._terminating:
+            return GLib.SOURCE_REMOVE
+        self._terminating = True
+        # lights first: logind powers off right after the apps are stopped, without waiting
+        for engine in self.engines.values():
+            if engine.running:
+                engine.stop(wait=False)
+        ids: list[str] = []
+        if self.config.section("power").get("off_on_sleep"):
+            ids = [d.id for d in self.manager.list() if d.state.on is not False]
+            self._lights_off(ids)
+            self.config.set_in("power", "off_at_exit", ids)
+        # a stopping show may put its colours back, so switch off once more before quitting
+        GLib.timeout_add(1500, self._finish_terminate, ids)
+        return GLib.SOURCE_REMOVE
+
+    def _lights_off(self, ids: list[str]) -> None:
+        for device_id in ids:
+            device = self.manager.get(device_id)
+            if device:
+                self.manager.set_power(device, False)
+
+    def _finish_terminate(self, ids: list[str]):
+        self._lights_off(ids)
+
+        def quit_now():
+            self._release()
+            self.quit()
+            return GLib.SOURCE_REMOVE
+        # UDP packets need a moment to leave before we go
+        GLib.timeout_add(300, quit_now)
+        return GLib.SOURCE_REMOVE
+
+    def _restore_after_session_end(self) -> None:
+        """Lights switched off at the last shutdown: on again if they follow the computer."""
+        power = self.config.section("power")
+        ids = power.get("off_at_exit") or []
+        if not ids:
+            return
+        self.config.set_in("power", "off_at_exit", [])
+        if not power.get("on_on_wake"):
+            return
+        for device_id in ids:
+            device = self.manager.get(device_id)
+            if device:
+                self.manager.set_power(device, True)
 
     # actions -----------------------------------------------------------------
     def _new_group(self, *_):
