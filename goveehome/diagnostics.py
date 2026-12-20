@@ -40,6 +40,12 @@ def _os_name() -> str:
 
 
 def header() -> list[str]:
+    if sys.platform in ("win32", "darwin"):
+        return [
+            f"GoveeHome {__version__}",
+            f"System: {platform.platform()}",
+            f"Python {sys.version.split()[0]}",
+        ]
     return [
         f"GoveeHome {__version__}",
         f"System: {_os_name()}",

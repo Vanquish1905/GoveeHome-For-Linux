@@ -507,11 +507,13 @@ class ScreenSyncPage(ShowPage):
         row.connect("notify::selected", lambda r, _p: self.config.set_sync("backend", ids[r.get_selected()]))
         group.add(row)
 
-        monitors = x11.monitors() if "x11" in found else []
+        from goveehome.capture import screen
+        monitors = x11.monitors() if "x11" in found else screen.monitors() if "screen" in found else []
         if len(monitors) > 2:  # [all, m1, m2, ...]
             names = ["All monitors"] + [f"Monitor {m['index']} ({m['width']}×{m['height']})"
                                         for m in monitors[1:]]
-            mon = Adw.ComboRow(title="Monitor", subtitle="X11 only; on Wayland the share dialog decides")
+            mon = Adw.ComboRow(title="Monitor",
+                               subtitle=None if "screen" in found else "X11 only; on Wayland the share dialog decides")
             mon.set_model(Gtk.StringList.new(names))
             mon.set_selected(min(int(sync.get("monitor", 1)), len(names) - 1))
             mon.connect("notify::selected", lambda r, _p: self.config.set_sync("monitor", r.get_selected()))

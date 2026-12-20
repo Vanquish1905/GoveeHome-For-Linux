@@ -37,6 +37,13 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="1.8.9" date="2026-12-20">
+      <description>
+        <p>GoveeHome now also runs on Windows, with an installer that updates itself, and on
+        macOS. Screen sync, music sync, start with the computer and the settings folder work
+        on all three systems.</p>
+      </description>
+    </release>
     <release version="1.8.8" date="2026-11-23">
       <description>
         <p>Start with the computer from the main menu. Settings, presets and animations are

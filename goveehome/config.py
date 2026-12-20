@@ -137,8 +137,9 @@ def _migrate(raw: dict) -> dict:
 
 
 def config_dir() -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return Path(base) / "goveehome"
+    """~/.config/goveehome, %APPDATA%\\GoveeHome or ~/Library/Application Support/GoveeHome."""
+    from goveehome.platform import config_base
+    return config_base()
 
 
 def _merge(defaults: dict, values: dict) -> dict:

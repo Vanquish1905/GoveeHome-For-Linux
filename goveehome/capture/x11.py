@@ -115,7 +115,7 @@ class MssCapture(CaptureBackend):
         try:
             self._sct = mss.mss()
         except Exception as exc:
-            raise CaptureError(f"Cannot open the X display: {exc}") from exc
+            raise CaptureError(f"Cannot open the screen for capture: {exc}") from exc
         mons = self._sct.monitors
         self._region = mons[self.monitor if 0 <= self.monitor < len(mons) else 0]
 
@@ -125,7 +125,7 @@ class MssCapture(CaptureBackend):
         try:
             shot = self._sct.grab(self._region)
         except Exception as exc:
-            raise CaptureError(f"X11 capture failed: {exc}") from exc
+            raise CaptureError(f"Screen capture failed: {exc}") from exc
         if Image is not None:
             img = Image.frombuffer("RGB", (shot.width, shot.height), shot.bgra, "raw", "BGRX", 0, 1)
             return np.asarray(img.resize((FRAME_WIDTH, FRAME_HEIGHT), Image.BOX))

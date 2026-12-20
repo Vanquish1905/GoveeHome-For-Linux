@@ -198,7 +198,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
         has_bleak = ble.available()
         group = Adw.PreferencesGroup(
             title="Bluetooth",
-            description=None if has_bleak else "Install the python3-bleak package to use Bluetooth lights.")
+            description=None if has_bleak else _ble_missing())
         row = Adw.SwitchRow(title="Look for Bluetooth lights", active=bool(self.config.get("bluetooth")),
                             sensitive=has_bleak)
         row.connect("notify::active", self._toggle_ble)
@@ -280,3 +280,12 @@ class PreferencesWindow(Adw.PreferencesWindow):
             return GLib.SOURCE_REMOVE
 
         threading.Thread(target=work, daemon=True).start()
+
+
+def _ble_missing() -> str:
+    from goveehome import platform
+    if platform.WINDOWS:
+        return "Bluetooth lights aren't supported in the Windows version yet."
+    if platform.MACOS:
+        return "Install bleak (python3 -m pip install bleak) to use Bluetooth lights."
+    return "Install the python3-bleak package to use Bluetooth lights."

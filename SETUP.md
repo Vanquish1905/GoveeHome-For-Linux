@@ -5,7 +5,7 @@ music. Fedora is covered first, other distributions follow further down.
 
 1. [Prepare the lights](#1-prepare-the-lights)
 2. [Install on Fedora](#2-install-on-fedora)
-3. [Install on other distributions](#3-install-on-other-distributions)
+3. [Install on other distributions, Windows and macOS](#3-install-on-other-distributions-windows-and-macos)
 4. [First start](#4-first-start)
 5. [Set up screen sync](#5-set-up-screen-sync)
 6. [Music and effects](#6-music-and-effects)
@@ -91,10 +91,10 @@ make rpm
 ```
 
 ```bash
-sudo dnf install ~/rpmbuild/RPMS/noarch/goveehome-1.8.8-1.*.noarch.rpm
+sudo dnf install ~/rpmbuild/RPMS/noarch/goveehome-1.8.9-1.*.noarch.rpm
 ```
 
-## 3. Install on other distributions
+## 3. Install on other distributions, Windows and macOS
 
 `./install.sh` also knows `apt` (Ubuntu, Debian, Mint, Pop!_OS), `pacman` (Arch, EndeavourOS,
 Manjaro) and `zypper` (openSUSE). You need libadwaita 1.4 or newer, which means Ubuntu 24.04,
@@ -115,6 +115,74 @@ If your distribution isn't covered, install these yourself and run `./install.sh
 ```bash
 sudo ufw allow 4002/udp
 ```
+
+### Windows
+
+1. Download `GoveeHome-Setup-<version>.exe` from the
+   [releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases).
+2. Run it. Windows SmartScreen may say it doesn't know the publisher (the installer isn't
+   signed): click *More info → Run anyway*.
+3. Start GoveeHome from the Start menu.
+
+The installer brings its own GTK and Python, so nothing else needs installing. It also adds a
+firewall rule so the lights' replies (UDP port 4002) get through. If Windows still asks
+whether GoveeHome may use the network, allow it for private networks.
+
+What's different on Windows:
+
+- Screen sync captures the screen directly; choose the monitor on the screen sync page.
+- Music sync listens to what the PC plays (no extra setup).
+- *Start with the computer* adds GoveeHome to the programs Windows starts at login
+  (Task Manager → Startup apps).
+- *Check for Updates…* downloads the newest installer from the releases page and installs it
+  when GoveeHome restarts.
+- Settings, presets and animations are in `%APPDATA%\GoveeHome`. Uninstalling (Settings →
+  Apps) keeps them.
+- Bluetooth lights aren't supported in the Windows build yet; LAN and cloud work.
+- `goveehome-cli.exe` in the install folder is the command line version.
+
+To build the installer yourself (on Linux): `python3 packaging/windows/build.py`.
+
+### macOS
+
+GoveeHome uses GTK from [Homebrew](https://brew.sh) on a Mac:
+
+```bash
+brew install python gtk4 libadwaita pygobject3 adwaita-icon-theme numpy pillow
+```
+
+```bash
+python3 -m pip install --user --break-system-packages mss soundcard bleak
+```
+
+Then either open the `.dmg` from the releases page and drag GoveeHome to Applications, or
+run it from the repository folder:
+
+```bash
+git clone https://github.com/Vanquish1905/GoveeHome-For-Linux.git
+```
+
+```bash
+cd GoveeHome-For-Linux
+```
+
+```bash
+python3 -m goveehome
+```
+
+`sh packaging/macos/build-app.sh` builds the app and the `.dmg` yourself.
+
+What's different on macOS:
+
+- Screen sync needs the *Screen Recording* permission (System Settings → Privacy &
+  Security). macOS asks the first time.
+- Music sync: macOS doesn't let apps hear what the Mac plays. Install the free
+  [BlackHole](https://existential.audio/blackhole/) driver and set up a multi-output device
+  in *Audio MIDI Setup*; GoveeHome picks BlackHole by itself. Without it, music sync listens
+  to the microphone.
+- *Start with the computer* adds a login item (`~/Library/LaunchAgents`).
+- Settings live in `~/Library/Application Support/GoveeHome`.
+- Updates: `git pull` in the repository folder, or the newest `.dmg`.
 
 ## 4. First start
 

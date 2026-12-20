@@ -5,6 +5,10 @@ you're stuck picking up your phone every time you want to change a light. This i
 GTK 4 app that controls Govee lights straight from the desktop and makes them follow your
 screen and your music, like DreamView and music mode in the Govee PC app.
 
+It started on Linux and now also runs on **Windows** (installer on the
+[releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases)) and on
+**macOS** (with GTK from Homebrew).
+
 ![Screen sync](docs/screenshots/screen-sync.png)
 
 ## What it does
@@ -122,13 +126,33 @@ cd GoveeHome-For-Linux
 ./install.sh
 ```
 
+On **Windows**: download `GoveeHome-Setup-<version>.exe` from the
+[releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases) and run it.
+It brings everything it needs, adds the firewall rule for the lights and updates itself
+from the app menu.
+
+On **macOS**: install GTK with [Homebrew](https://brew.sh), then run GoveeHome from the
+repository folder or use the `.dmg` from the releases page:
+
+```bash
+brew install python gtk4 libadwaita pygobject3 adwaita-icon-theme numpy pillow
+```
+
+```bash
+python3 -m pip install --user --break-system-packages mss soundcard
+```
+
+```bash
+python3 -m goveehome
+```
+
 Then turn on **LAN Control** for each light in the Govee Home phone app (light settings,
 toggle "LAN Control"). That switch is the step most people miss.
 
 Already installed? Use *Check for Updates…* in the app menu, or see
 [Updating](SETUP.md#12-updating).
 
-The full walkthrough, including Ubuntu, Arch, openSUSE, the firewall, setting up screen sync
+The full walkthrough, including Ubuntu, Arch, openSUSE, Windows, macOS, the firewall, setting up screen sync
 and getting the colours right, is in **[SETUP.md](SETUP.md)**.
 
 Requirements: Python 3.10+, GTK 4.10+, libadwaita 1.4+ (Fedora 39 or newer, Ubuntu 24.04 or

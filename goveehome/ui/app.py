@@ -64,7 +64,6 @@ SHORTCUTS = """
 """
 
 
-AUTOSTART_FILE = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "autostart" / f"{APP_ID}.desktop"
 
 
 class Application(Adw.Application):
@@ -249,35 +248,9 @@ class Application(Adw.Application):
         self.quit()
 
     @staticmethod
-    def autostart_entry() -> str:
-        """The autostart desktop file: starts the app without a window when you log in."""
-        import shlex
-        import shutil
-        exe = shutil.which("goveehome")
-        if exe:
-            exe = os.path.abspath(exe)        # ~/.local/bin/goveehome stays the same across updates
-            command = shlex.quote(exe)
-        else:
-            command = f"{shlex.quote(sys.executable)} -m goveehome"
-        return ("[Desktop Entry]\nType=Application\nName=GoveeHome\n"
-                "Comment=Govee lights, started with the computer\n"
-                f"Exec={command} --background\nIcon={APP_ID}\nTerminal=false\nNoDisplay=true\n"
-                "X-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=3\n"
-                "X-KDE-autostart-after=panel\n")
-
-    @classmethod
-    def set_autostart(cls, enabled: bool) -> None:
-        try:
-            if not enabled:
-                AUTOSTART_FILE.unlink(missing_ok=True)
-                return
-            entry = cls.autostart_entry()
-            if AUTOSTART_FILE.exists() and AUTOSTART_FILE.read_text() == entry:
-                return
-            AUTOSTART_FILE.parent.mkdir(parents=True, exist_ok=True)
-            AUTOSTART_FILE.write_text(entry)
-        except OSError as exc:
-            logging.getLogger(__name__).warning("Couldn't change autostart: %s", exc)
+    def set_autostart(enabled: bool) -> None:
+        from goveehome import platform
+        platform.set_autostart(enabled)
 
     def change_autostart(self, enabled: bool) -> None:
         """From the menu or Preferences: remember it and write or remove the entry."""
@@ -448,7 +421,13 @@ def main() -> int:
     if app.restart_requested:
         # the app has let go of its D-Bus name by now, so a new instance can start
         from goveehome import updater
+        if updater.run_pending_installer():
+            return code              # the Windows setup starts the new version
         cmd = updater.launcher()
+        if sys.platform == "win32":
+            import subprocess
+            subprocess.Popen(cmd, close_fds=True)
+            return code
         os.execv(cmd[0], cmd)
     return code
 

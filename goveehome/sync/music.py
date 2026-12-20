@@ -96,6 +96,83 @@ class AudioCapture:
             self._pipeline = None
 
 
+class SoundcardCapture:
+    """Windows and macOS: the `soundcard` package.
+
+    Windows records what the speakers play (WASAPI loopback), so it works like on
+    Linux. macOS has no such thing built in: with BlackHole (a free virtual sound
+    device) installed it's used, otherwise the microphone.
+    """
+
+    label = "System audio"
+
+    def __init__(self):
+        self._thread = None
+        self._stop = None
+        self._chunks: collections.deque = collections.deque(maxlen=64)
+        self._error: str | None = None
+
+    @staticmethod
+    def pick_device():
+        import soundcard as sc
+        import sys
+        if sys.platform == "win32":
+            speaker = sc.default_speaker()
+            return sc.get_microphone(id=str(speaker.name), include_loopback=True), "System audio"
+        for mic in sc.all_microphones(include_loopback=True):
+            if "blackhole" in mic.name.lower() or "loopback" in mic.name.lower():
+                return mic, mic.name
+        return sc.default_microphone(), "Microphone (install BlackHole for system audio)"
+
+    def open(self) -> None:
+        import threading
+        try:
+            device, self.label = self.pick_device()
+        except ImportError as exc:
+            raise SourceError("Music sync needs the 'soundcard' package") from exc
+        except Exception as exc:
+            raise SourceError(f"No audio device to listen to: {exc}") from exc
+        self._stop = threading.Event()
+        started = threading.Event()
+
+        def run():
+            try:
+                with device.recorder(samplerate=RATE, channels=1, blocksize=512) as rec:
+                    started.set()
+                    while not self._stop.is_set():
+                        data = rec.record(numframes=RATE // 50)
+                        self._chunks.append(np.asarray(data, dtype=np.float32).reshape(-1))
+            except Exception as exc:   # device unplugged, permission refused, ...
+                self._error = f"Audio capture failed: {exc}"
+            finally:
+                started.set()
+        self._thread = threading.Thread(target=run, name="audio", daemon=True)
+        self._thread.start()
+        started.wait(3)
+        if self._error:
+            raise SourceError(self._error)
+
+    def read(self) -> np.ndarray:
+        if self._error:
+            raise SourceError(self._error)
+        chunks = []
+        while self._chunks:
+            chunks.append(self._chunks.popleft())
+        return np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
+
+    def close(self) -> None:
+        if self._stop is not None:
+            self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+            self._thread = None
+
+
+def default_audio_capture():
+    import sys
+    return SoundcardCapture() if sys.platform in ("win32", "darwin") else AudioCapture()
+
+
 @dataclass
 class Analysis:
     bands: np.ndarray       # 0..1 per band, low to high frequencies
@@ -185,7 +262,7 @@ class MusicSource(Source):
 
     def __init__(self, config, audio_factory: Callable[[], object] | None = None):
         self.config = config
-        self._audio_factory = audio_factory or AudioCapture
+        self._audio_factory = audio_factory or default_audio_capture
         self.audio = None
         self.analyzer = Analyzer()
         self._last = 0.0

@@ -8,6 +8,9 @@ How the running copy was installed decides how it is updated:
   existing environment and records the installed commit.
 * ``checkout``: running straight from a git clone. Updated with
   ``git pull --ff-only``.
+* ``windows``: the Windows installer. The newest published release on GitHub
+  is checked; its setup .exe is downloaded and runs (silently) once the app
+  has closed, then starts the new version.
 * ``other``: e.g. an RPM. We can tell that an update exists, but installing
   it is up to the package manager.
 """
@@ -46,9 +49,13 @@ class UpdateError(Exception):
     pass
 
 
+RELEASES = API + "/releases/latest"
+pending_installer: Path | None = None   # Windows: a downloaded setup to run when the app closes
+
+
 @dataclass
 class Installed:
-    mode: str                      # "installer", "checkout" or "other"
+    mode: str                      # "installer", "checkout", "windows" or "other"
     version: str
     commit: str | None = None
     path: Path | None = None       # app dir (installer) or repository (checkout)
@@ -56,7 +63,7 @@ class Installed:
 
     @property
     def can_update(self) -> bool:
-        return self.mode in ("installer", "checkout")
+        return self.mode in ("installer", "checkout", "windows")
 
     @property
     def short_commit(self) -> str:
@@ -71,6 +78,7 @@ class UpdateInfo:
     available: bool = False
     changes: list[str] = field(default_factory=list)   # newest first, first lines only
     ahead_by: int | None = None
+    download: str = ""             # Windows: the setup .exe of the release
 
 
 def version_tuple(text: str) -> tuple[int, ...]:
@@ -85,6 +93,10 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def installed(prefix_path: str | None = None, package_dir: Path | None = None) -> Installed:
+    from goveehome import platform
+    if platform.WINDOWS and platform.frozen():
+        bundle = os.environ.get("GOVEEHOME_BUNDLE")
+        return Installed("windows", __version__, None, Path(bundle).parent if bundle else None)
     prefix = Path(prefix_path or sys.prefix).resolve()
     package_dir = (package_dir or Path(__file__).resolve().parent)
     if prefix.name == "venv" and prefix.parent.name == "goveehome":
@@ -130,7 +142,29 @@ def _json(url: str, opener=None):
         raise UpdateError("Unexpected answer from GitHub") from exc
 
 
+def check_release(current: Installed, opener=None) -> UpdateInfo:
+    """Windows: the newest published release and its setup .exe."""
+    try:
+        rel = _json(RELEASES, opener)
+    except UpdateError as exc:
+        if "wasn't found" in str(exc):
+            raise UpdateError("There is no published release on GitHub yet") from exc
+        raise
+    version = str(rel.get("tag_name") or "").lstrip("vV") or "?"
+    setup = next((a for a in rel.get("assets") or []
+                  if a.get("name", "").lower().endswith(".exe") and "setup" in a.get("name", "").lower()), None)
+    info = UpdateInfo(version=version, commit=str(rel.get("tag_name") or version),
+                      date=rel.get("published_at") or "",
+                      download=setup.get("browser_download_url", "") if setup else "")
+    info.available = version_tuple(version) > version_tuple(current.version) and bool(info.download)
+    body = [line.strip(" -*•\t") for line in (rel.get("body") or "").splitlines()]
+    info.changes = [line for line in body if line and not line.startswith("#")][:30]
+    return info
+
+
 def check(current: Installed, opener=None) -> UpdateInfo:
+    if current.mode == "windows":
+        return check_release(current, opener)
     head = _json(f"{API}/commits/{BRANCH}", opener)
     sha = head["sha"]
     date = (head.get("commit", {}).get("committer") or {}).get("date", "")
@@ -212,6 +246,19 @@ def apply(current: Installed, info: UpdateInfo, log_line: Callable[[str], None] 
     update never touches; a copy is still put into its backups folder first.
     """
     backup_settings(log_line)
+    if current.mode == "windows":
+        global pending_installer
+        if not info.download:
+            raise UpdateError("The release has no Windows setup")
+        log_line(f"Downloading {info.download.rsplit('/', 1)[-1]}…")
+        data = _get(info.download, opener, accept="application/octet-stream")
+        if not data.startswith(b"MZ"):
+            raise UpdateError("The download isn't a Windows program")
+        dest = Path(tempfile.gettempdir()) / f"GoveeHome-Setup-{info.version}.exe"
+        dest.write_bytes(data)
+        pending_installer = dest
+        log_line("Downloaded. It installs when GoveeHome restarts.")
+        return
     if current.mode == "checkout":
         if _git(current.path, "status", "--porcelain", "--untracked-files=no"):
             raise UpdateError("The checkout has local changes; commit or stash them first")
@@ -236,8 +283,21 @@ def apply(current: Installed, info: UpdateInfo, log_line: Callable[[str], None] 
     log_line("Update installed.")
 
 
+def run_pending_installer() -> bool:
+    """Windows: start the downloaded setup (it waits for the app to close, installs
+    silently and starts the new version). True when it was started."""
+    if pending_installer is None or not pending_installer.exists():
+        return False
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen([str(pending_installer), "/S", "/LAUNCH"], creationflags=flags, close_fds=True)
+    return True
+
+
 def launcher() -> list[str]:
     """Command that starts the GUI again after an update."""
+    from goveehome import platform
+    if os.environ.get("GOVEEHOME_BUNDLE"):
+        return platform.launch_command()
     candidates = [Path(sys.prefix) / "bin" / "goveehome", Path(shutil.which("goveehome") or "")]
     for c in candidates:
         if c.name == "goveehome" and c.exists() and os.access(c, os.X_OK):

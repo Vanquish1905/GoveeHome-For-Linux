@@ -1,0 +1,62 @@
+name: release
+
+# Builds the Windows installer and the macOS app for a version tag
+# (git tag v1.8.9 && git push origin v1.8.9) and puts them on a draft
+# release. Can also be started by hand from the Actions tab.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 nsis \
+            zstd libglib2.0-bin librsvg2-bin icoutils
+      - uses: actions/cache@v4
+        with:
+          path: build/windows-cache
+          key: msys2-${{ hashFiles('packaging/windows/build.py') }}
+      - name: Build
+        run: python3 packaging/windows/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/GoveeHome-Setup-*
+
+  macos:
+    runs-on: macos-14
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: brew install librsvg
+      - name: Build
+        run: sh packaging/macos/build-app.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/GoveeHome-*.dmg
+
+  release:
+    needs: [windows, macos]
+    if: always() && needs.windows.result == 'success' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: dist/*

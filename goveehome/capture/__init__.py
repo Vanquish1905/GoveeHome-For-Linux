@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import os
 
-from goveehome.capture import grim, portal, x11
+from goveehome import platform
+from goveehome.capture import grim, portal, screen, x11
 from goveehome.capture.base import CaptureBackend, CaptureError
 from goveehome.capture.pattern import PatternCapture
 
@@ -16,6 +17,7 @@ BACKENDS: dict[str, str] = {
     "portal": portal.PortalCapture.label,
     "x11": "X11",
     "grim": grim.GrimCapture.label,
+    "screen": screen.ScreenCapture.label,
     "pattern": PatternCapture.label,
 }
 
@@ -27,6 +29,11 @@ def _wlroots() -> bool:
 
 def available_backends() -> list[str]:
     out = []
+    if not platform.LINUX:
+        if screen.available():
+            out.append("screen")
+        out.append("pattern")
+        return out
     if portal.available():
         out.append("portal")
     if x11.available():
@@ -39,6 +46,10 @@ def available_backends() -> list[str]:
 
 def auto_backend() -> str:
     found = available_backends()
+    if not platform.LINUX:
+        if "screen" in found:
+            return "screen"
+        raise CaptureError("Screen capture needs the 'mss' package")
     wayland = bool(os.environ.get("WAYLAND_DISPLAY"))
     if wayland and _wlroots() and "grim" in found and "portal" not in found:
         return "grim"
@@ -65,6 +76,8 @@ def create(backend: str, config=None) -> CaptureBackend:
         return portal.PortalCapture(restore_token=token, on_token=save_token)
     if backend == "x11":
         return x11.X11Capture(monitor=int(sync.get("monitor", 1)))
+    if backend == "screen":
+        return screen.ScreenCapture(monitor=int(sync.get("monitor", 1)))
     if backend == "grim":
         return grim.GrimCapture()
     if backend == "pattern":

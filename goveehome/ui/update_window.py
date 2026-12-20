@@ -113,7 +113,8 @@ class UpdateWindow(Adw.Window):
         return text
 
     def _show_info(self, info: updater.UpdateInfo):
-        latest = f"version {info.version} ({info.commit[:7]})"
+        latest = f"version {info.version}" if self.current.mode == "windows" else \
+            f"version {info.version} ({info.commit[:7]})"
         if not info.available:
             self.title.set_label("GoveeHome is up to date")
             self.subtitle.set_label(f"Installed: {self._current_text()}\nNewest on GitHub: {latest}")
@@ -121,7 +122,7 @@ class UpdateWindow(Adw.Window):
             self.changes_scroller.set_visible(False)
             self.primary.set_label("Reinstall")
             self.primary.remove_css_class("suggested-action")
-            self.primary.set_visible(self.current.can_update and self.current.mode == "installer")
+            self.primary.set_visible(self.current.can_update and self.current.mode in ("installer", "windows"))
             return
         count = f"{info.ahead_by} new change{'s' if info.ahead_by != 1 else ''}" if info.ahead_by else "New version"
         self.title.set_label(f"Update to {info.version}")
@@ -182,9 +183,13 @@ class UpdateWindow(Adw.Window):
             self.primary.set_label("Try again")
             self.primary.set_visible(True)
             return GLib.SOURCE_REMOVE
-        self.title.set_label("Update installed")
-        self.subtitle.set_label("Restart GoveeHome to use the new version. A running light show "
-                                "starts again by itself.")
+        if self.current.mode == "windows":
+            self.title.set_label("Update downloaded")
+            self.subtitle.set_label("Restart GoveeHome: the new version installs and starts by itself.")
+        else:
+            self.title.set_label("Update installed")
+            self.subtitle.set_label("Restart GoveeHome to use the new version. A running light show "
+                                    "starts again by itself.")
         self.primary.set_label("Restart now")
         self.primary.add_css_class("suggested-action")
         self.primary.set_visible(True)
