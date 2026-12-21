@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
 from collections.abc import Callable
 
@@ -27,6 +28,8 @@ class PowerWatcher:
         self._fd: int | None = None
 
     def start(self) -> bool:
+        if sys.platform in ("win32", "darwin"):
+            return False                     # logind is Linux only
         try:
             from gi.repository import Gio
             self._bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
