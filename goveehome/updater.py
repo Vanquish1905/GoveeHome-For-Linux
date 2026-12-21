@@ -10,7 +10,7 @@ How the running copy was installed decides how it is updated:
   ``git pull --ff-only``.
 * ``windows``: the Windows installer. Like ``installer``, the newest commit
   of the main branch is checked. Its app code is put into
-  %LOCALAPPDATA%\GoveeHome\app, which the bundled Python prefers over the
+  %LOCALAPPDATA%/GoveeHome/app, which the bundled Python prefers over the
   copy in Program Files while it is at least as new (no admin rights
   needed). When a published release has a newer setup .exe, that is used
   instead: it also brings a new GTK and Python.
