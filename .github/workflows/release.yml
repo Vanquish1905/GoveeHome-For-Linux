@@ -1,8 +1,9 @@
 name: release
 
-# Builds the Windows installer and the macOS app for a version tag
-# (git tag v1.8.9 && git push origin v1.8.9) and puts them on a draft
-# release. Can also be started by hand from the Actions tab.
+# Builds the Windows installer, the Linux Flatpak and the macOS app for a
+# version tag (git tag v1.8.13 && git push origin v1.8.13) and puts them on a
+# draft release. Started by hand from the Actions tab it only builds them
+# (download them under "Artifacts" on the run's page).
 
 on:
   push:
@@ -33,23 +34,55 @@ jobs:
           name: windows
           path: dist/GoveeHome-Setup-*
 
+  flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.gnome.Sdk//51 org.gnome.Platform//51
+      - name: Build
+        run: sh packaging/flatpak/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: dist/GoveeHome-*.flatpak
+
   macos:
-    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-14, macos-15-intel]     # Apple silicon, Intel
+    runs-on: ${{ matrix.runner }}
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        run: brew install librsvg
+        run: brew install python gtk4 libadwaita pygobject3 adwaita-icon-theme librsvg
       - name: Build
         run: sh packaging/macos/build-app.sh
+      - name: Start it once
+        run: |
+          build/macos/dist/GoveeHome.app/Contents/MacOS/GoveeHome > build/macos/run.log 2>&1 &
+          PID=$!
+          sleep 25
+          screencapture -x build/macos/screenshot.png || true
+          cat build/macos/run.log
+          kill $PID && echo "still running after 25 s"
       - uses: actions/upload-artifact@v4
         with:
-          name: macos
-          path: dist/GoveeHome-*.dmg
+          name: macos-${{ matrix.runner }}
+          path: |
+            dist/GoveeHome-*.dmg
+            build/macos/screenshot.png
+            build/macos/run.log
 
   release:
-    needs: [windows, macos]
-    if: always() && needs.windows.result == 'success' && startsWith(github.ref, 'refs/tags/')
+    needs: [windows, flatpak, macos]
+    if: always() && needs.windows.result == 'success' && needs.flatpak.result == 'success' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -59,4 +92,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
-          files: dist/*
+          files: |
+            dist/**/GoveeHome-Setup-*.exe
+            dist/**/*.flatpak
+            dist/**/*.dmg

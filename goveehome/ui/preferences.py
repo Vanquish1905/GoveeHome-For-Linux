@@ -112,7 +112,10 @@ class PreferencesWindow(Adw.PreferencesWindow):
         group = Adw.PreferencesGroup(title="Updates")
         how = {"installer": "installed with install.sh",
                "checkout": "running from a git checkout",
-               "other": "installed by a package manager"}[current.mode]
+               "windows": "installed with the Windows setup",
+               "flatpak": "installed as a Flatpak",
+               "mac": "the macOS app",
+               "other": "installed by a package manager"}.get(current.mode, current.mode)
         version = f"{current.version}" + (f" ({current.short_commit})" if current.short_commit else "")
         row = Adw.ActionRow(title=f"Version {version}", subtitle=how.capitalize())
         btn = Gtk.Button(label="Check now", valign=Gtk.Align.CENTER)

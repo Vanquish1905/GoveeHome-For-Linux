@@ -30,8 +30,9 @@ Independent project, not made by or affiliated with Govee.
 | System | How |
 | --- | --- |
 | Windows 10 / 11 | `GoveeHome-Setup-<version>.exe` from the [releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases). Updates itself from the app menu. |
-| Fedora, Ubuntu, Arch, openSUSE | `git clone` this repository and run `./install.sh` (below) |
-| macOS | GTK from Homebrew, then run from the repository or use the `.dmg` from the releases page |
+| Linux (any distribution) | `GoveeHome-<version>.flatpak` from the releases page: double-click it, or `flatpak install --user GoveeHome-<version>.flatpak` |
+| Fedora, Ubuntu, Arch, openSUSE | or `git clone` this repository and run `./install.sh` (below) |
+| macOS 12 or newer | `GoveeHome-<version>-macOS-apple-silicon.dmg` (M1 and newer) or `-intel.dmg` from the releases page, then drag GoveeHome to Applications |
 
 Then switch on **LAN Control** for each light in the Govee Home phone app (light settings →
 LAN Control). That's the step most people miss. Step by step instructions for every system,

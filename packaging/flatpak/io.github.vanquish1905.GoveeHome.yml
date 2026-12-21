@@ -1,0 +1,37 @@
+# Flatpak of GoveeHome. Build the installable bundle with
+#   sh packaging/flatpak/build.sh
+app-id: io.github.vanquish1905.GoveeHome
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+command: goveehome
+finish-args:
+  - --share=network                 # the lights (UDP on the local network) and the cloud API
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio             # music sync listens to what the computer plays
+  - --filesystem=xdg-config/goveehome:create    # the same settings as a normal install
+  - --filesystem=xdg-config/autostart:create    # start with the computer
+  - --system-talk-name=org.bluez    # Bluetooth lights
+  - --system-talk-name=org.freedesktop.login1   # lights off when the computer sleeps
+modules:
+  - python-deps.json
+
+  - name: goveehome
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
+      - install -Dm644 data/io.github.vanquish1905.GoveeHome.desktop -t ${FLATPAK_DEST}/share/applications
+      - install -Dm644 data/io.github.vanquish1905.GoveeHome.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
+      - install -Dm644 data/icons/io.github.vanquish1905.GoveeHome.svg -t ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - build
+          - dist
+          - .flatpak-builder
+          - tests

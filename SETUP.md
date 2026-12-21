@@ -98,6 +98,29 @@ sudo dnf install ~/rpmbuild/RPMS/noarch/goveehome-1.8.12-1.*.noarch.rpm
 
 ## 3. Install on other distributions, Windows and macOS
 
+### Flatpak (any distribution)
+
+The easiest way on any Linux: download `GoveeHome-<version>.flatpak` from the
+[releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases) and
+double-click it (GNOME Software or KDE Discover installs it), or in a terminal:
+
+```bash
+flatpak install --user GoveeHome-1.8.12.flatpak
+```
+
+If Flatpak says it doesn't know Flathub (where the GNOME libraries come from), add it first:
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+```
+
+The Flatpak uses the same settings folder (`~/.config/goveehome`) as a normal install, so
+switching between the two keeps your lights and presets. *Check for Updates…* downloads the
+newest `.flatpak` from the releases page and opens it in your software centre. The firewall
+note in section 2 applies here too. To build it yourself: `sh packaging/flatpak/build.sh`.
+
+### Other distributions
+
 `./install.sh` also knows `apt` (Ubuntu, Debian, Mint, Pop!_OS), `pacman` (Arch, EndeavourOS,
 Manjaro) and `zypper` (openSUSE). You need libadwaita 1.4 or newer, which means Ubuntu 24.04,
 Debian 13, or anything current on a rolling release.
@@ -159,32 +182,23 @@ To build the installer yourself (on Linux): `python3 packaging/windows/build.py`
 
 ### macOS
 
-GoveeHome uses GTK from [Homebrew](https://brew.sh) on a Mac:
+1. Download the `.dmg` from the
+   [releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases):
+   `-apple-silicon` for Macs with an M1 or newer chip, `-intel` for older ones
+   (Apple menu → About This Mac shows which).
+2. Open it and drag GoveeHome onto Applications.
+3. The app isn't signed by Apple, so the first start is refused. Open *System Settings →
+   Privacy & Security*, scroll down to "GoveeHome was blocked" and click **Open Anyway**.
+   On macOS 14 and older, right-click GoveeHome in Applications and choose *Open* instead.
+   This is needed only once.
 
-```bash
-brew install python gtk4 libadwaita pygobject3 adwaita-icon-theme numpy pillow
-```
+Everything it needs is inside the app; Homebrew isn't needed.
 
-```bash
-python3 -m pip install --user --break-system-packages mss soundcard bleak
-```
-
-Then either open the `.dmg` from the releases page and drag GoveeHome to Applications, or
-run it from the repository folder:
-
-```bash
-git clone https://github.com/Vanquish1905/GoveeHome-For-Linux.git
-```
-
-```bash
-cd GoveeHome-For-Linux
-```
-
-```bash
-python3 -m goveehome
-```
-
-`sh packaging/macos/build-app.sh` builds the app and the `.dmg` yourself.
+To build the app yourself on a Mac: install the libraries with
+`brew install python gtk4 libadwaita pygobject3 adwaita-icon-theme librsvg`, then
+`sh packaging/macos/build-app.sh`. It can also run straight from the repository:
+`python3 -m goveehome` with the same Homebrew packages plus
+`pip install numpy pillow mss soundcard bleak`.
 
 What's different on macOS:
 
@@ -196,7 +210,8 @@ What's different on macOS:
   to the microphone.
 - *Start with the computer* adds a login item (`~/Library/LaunchAgents`).
 - Settings live in `~/Library/Application Support/GoveeHome`.
-- Updates: `git pull` in the repository folder, or the newest `.dmg`.
+- *Check for Updates…* downloads the newest `.dmg` and opens it; drag the new GoveeHome
+  onto the old one in Applications.
 
 ## 4. First start
 

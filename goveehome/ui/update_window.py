@@ -113,7 +113,7 @@ class UpdateWindow(Adw.Window):
         return text
 
     def _show_info(self, info: updater.UpdateInfo):
-        latest = f"version {info.version}" if info.download else \
+        latest = f"version {info.version}" if info.download or self.current.from_releases else \
             f"version {info.version} ({info.commit[:7]})"
         if not info.available:
             self.title.set_label("GoveeHome is up to date")
@@ -123,6 +123,9 @@ class UpdateWindow(Adw.Window):
             self.primary.set_label("Reinstall")
             self.primary.remove_css_class("suggested-action")
             self.primary.set_visible(self.current.can_update and self.current.mode in ("installer", "windows"))
+            if self.current.from_releases and not info.commit:
+                self.subtitle.set_label(f"Installed: {self._current_text()}\n"
+                                        "No version has been published on GitHub yet.")
             return
         count = f"{info.ahead_by} new change{'s' if info.ahead_by != 1 else ''}" if info.ahead_by else "New version"
         self.title.set_label(f"Update to {info.version}")
@@ -182,6 +185,14 @@ class UpdateWindow(Adw.Window):
             self.expander.set_expanded(True)
             self.primary.set_label("Try again")
             self.primary.set_visible(True)
+            return GLib.SOURCE_REMOVE
+        if self.current.from_releases:
+            self.title.set_label("New version downloaded")
+            where = "Finder" if self.current.mode == "mac" else "your software centre"
+            self.subtitle.set_label(f"It opened in {where}. Install it there, then start GoveeHome "
+                                    "again. Your settings are kept.")
+            self.primary.set_visible(False)
+            self.secondary.set_visible(False)
             return GLib.SOURCE_REMOVE
         if self.current.mode == "windows" and self.info is not None and self.info.download:
             self.title.set_label("Update downloaded")

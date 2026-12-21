@@ -33,13 +33,26 @@ def frozen() -> bool:
     return bool(getattr(sys, "frozen", False) or os.environ.get("GOVEEHOME_BUNDLE"))
 
 
+def flatpak() -> bool:
+    """Running as a Flatpak."""
+    return LINUX and (bool(os.environ.get("FLATPAK_ID")) or os.path.exists("/.flatpak-info"))
+
+
+def _host_config() -> Path:
+    # Inside a Flatpak XDG_CONFIG_HOME points into ~/.var/app; settings and the
+    # autostart entry go to the real ~/.config (the Flatpak is allowed to), so a
+    # Flatpak and a normal install share the same lights and presets.
+    if flatpak():
+        return Path.home() / ".config"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"))
+
+
 def config_base() -> Path:
     if WINDOWS:
         return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "GoveeHome"
     if MACOS:
         return Path.home() / "Library" / "Application Support" / "GoveeHome"
-    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return Path(base) / "goveehome"
+    return _host_config() / "goveehome"
 
 
 def app_overlay() -> Path:
@@ -52,9 +65,13 @@ def app_overlay() -> Path:
 
 def launch_command() -> list[str]:
     """The command that starts the app, the same after every update."""
+    if flatpak():
+        return ["flatpak", "run", APP_ID]
     bundle = os.environ.get("GOVEEHOME_BUNDLE")
     if bundle and Path(bundle).exists():
         return [bundle]                        # GoveeHome.exe or the .app's launcher
+    if getattr(sys, "frozen", False):
+        return [sys.executable]                # the macOS app
     exe = shutil.which("goveehome")
     if exe:
         return [os.path.abspath(exe)]
@@ -65,8 +82,7 @@ def launch_command() -> list[str]:
 
 
 def linux_autostart_file() -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(base) / "autostart" / f"{APP_ID}.desktop"
+    return _host_config() / "autostart" / f"{APP_ID}.desktop"
 
 
 def mac_agent_file() -> Path:

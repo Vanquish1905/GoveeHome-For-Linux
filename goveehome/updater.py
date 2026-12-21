@@ -14,6 +14,9 @@ How the running copy was installed decides how it is updated:
   copy in Program Files while it is at least as new (no admin rights
   needed). When a published release has a newer setup .exe, that is used
   instead: it also brings a new GTK and Python.
+* ``flatpak`` and ``mac``: the .flatpak bundle and the macOS app. These are
+  updated from the published releases: the new .flatpak or .dmg is downloaded
+  and opened, and the software centre or Finder installs it.
 * ``other``: e.g. an RPM. We can tell that an update exists, but installing
   it is up to the package manager.
 """
@@ -58,7 +61,7 @@ pending_installer: Path | None = None   # Windows: a downloaded setup to run whe
 
 @dataclass
 class Installed:
-    mode: str                      # "installer", "checkout", "windows" or "other"
+    mode: str                      # "installer", "checkout", "windows", "flatpak", "mac" or "other"
     version: str
     commit: str | None = None
     path: Path | None = None       # app dir (installer) or repository (checkout)
@@ -66,7 +69,12 @@ class Installed:
 
     @property
     def can_update(self) -> bool:
-        return self.mode in ("installer", "checkout", "windows")
+        return self.mode in ("installer", "checkout", "windows", "flatpak", "mac")
+
+    @property
+    def from_releases(self) -> bool:
+        """Updated with a downloaded package that the system installs."""
+        return self.mode in ("flatpak", "mac")
 
     @property
     def short_commit(self) -> str:
@@ -81,7 +89,7 @@ class UpdateInfo:
     available: bool = False
     changes: list[str] = field(default_factory=list)   # newest first, first lines only
     ahead_by: int | None = None
-    download: str = ""             # Windows: the setup .exe of the release
+    download: str = ""             # the release's setup .exe, .flatpak or .dmg
 
 
 def version_tuple(text: str) -> tuple[int, ...]:
@@ -97,6 +105,10 @@ def _git(repo: Path, *args: str) -> str:
 
 def installed(prefix_path: str | None = None, package_dir: Path | None = None) -> Installed:
     from goveehome import platform
+    if platform.flatpak():
+        return Installed("flatpak", __version__)
+    if platform.MACOS and getattr(sys, "frozen", False):
+        return Installed("mac", __version__)
     if platform.WINDOWS and platform.frozen():
         here = Path(__file__).resolve().parent.parent          # ...\app (bundled or updated copy)
         info = {}
@@ -150,8 +162,17 @@ def _json(url: str, opener=None):
         raise UpdateError("Unexpected answer from GitHub") from exc
 
 
+def _release_asset(mode: str, name: str) -> bool:
+    name = name.lower()
+    if mode == "flatpak":
+        return name.endswith(".flatpak")
+    if mode == "mac":
+        return name.endswith(".dmg")
+    return name.endswith(".exe") and "setup" in name
+
+
 def check_release(current: Installed, opener=None) -> UpdateInfo:
-    """Windows: the newest published release and its setup .exe."""
+    """The newest published release and its package for this kind of install."""
     try:
         rel = _json(RELEASES, opener)
     except UpdateError as exc:
@@ -159,8 +180,7 @@ def check_release(current: Installed, opener=None) -> UpdateInfo:
             raise UpdateError("There is no published release on GitHub yet") from exc
         raise
     version = str(rel.get("tag_name") or "").lstrip("vV") or "?"
-    setup = next((a for a in rel.get("assets") or []
-                  if a.get("name", "").lower().endswith(".exe") and "setup" in a.get("name", "").lower()), None)
+    setup = next((a for a in rel.get("assets") or [] if _release_asset(current.mode, a.get("name", ""))), None)
     info = UpdateInfo(version=version, commit=str(rel.get("tag_name") or version),
                       date=rel.get("published_at") or "",
                       download=setup.get("browser_download_url", "") if setup else "")
@@ -180,6 +200,13 @@ def _newer_setup(current: Installed, opener=None) -> UpdateInfo | None:
 
 
 def check(current: Installed, opener=None) -> UpdateInfo:
+    if current.from_releases:
+        try:
+            return check_release(current, opener)
+        except UpdateError as exc:
+            if "no published release" not in str(exc):
+                raise
+            return UpdateInfo(version=current.version, commit="")
     if current.mode == "windows":
         setup = _newer_setup(current, opener)
         if setup is not None:
@@ -265,6 +292,9 @@ def apply(current: Installed, info: UpdateInfo, log_line: Callable[[str], None] 
     update never touches; a copy is still put into its backups folder first.
     """
     backup_settings(log_line)
+    if current.from_releases:
+        _open_package(info, log_line, opener)
+        return
     if current.mode == "windows" and not info.download:
         _apply_app_code(current, info, log_line, opener)
         return
@@ -301,6 +331,42 @@ def apply(current: Installed, info: UpdateInfo, log_line: Callable[[str], None] 
         env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep) if p != venv_bin)
         _run(["bash", str(src / "install.sh"), "--update"], log_line, env=env, cwd=src)
     log_line("Update installed.")
+
+
+def downloads_dir() -> Path:
+    from goveehome import platform
+    if platform.flatpak():
+        # the app's own cache folder, a real folder on the computer the software centre can read
+        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        return base / "updates"
+    path = Path.home() / "Downloads"
+    return path if path.is_dir() else Path(tempfile.gettempdir())
+
+
+def _open_package(info: UpdateInfo, log_line, opener=None) -> None:
+    """Flatpak and macOS: download the release's package and open it."""
+    if not info.download:
+        raise UpdateError("The newest release has no package for this system yet")
+    name = info.download.rsplit("/", 1)[-1]
+    log_line(f"Downloading {name}…")
+    data = _get(info.download, opener, accept="application/octet-stream")
+    if len(data) < 1024 * 1024:
+        raise UpdateError("The download is incomplete")
+    folder = downloads_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / name
+    dest.write_bytes(data)
+    log_line(f"Saved to {dest}")
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", str(dest)])
+        else:
+            from gi.repository import Gio
+            Gio.AppInfo.launch_default_for_uri(dest.as_uri(), None)
+    except Exception as exc:
+        raise UpdateError(f"Downloaded to {dest}, but it couldn't be opened ({exc}). "
+                          "Open it yourself to install it.") from exc
+    log_line("Opened it. Finish installing there.")
 
 
 def _apply_app_code(current: Installed, info: UpdateInfo, log_line, opener=None) -> None:
