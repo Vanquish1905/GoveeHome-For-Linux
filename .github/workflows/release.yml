@@ -55,7 +55,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]     # Apple silicon, Intel
+        # Apple silicon. Homebrew has no ready-made GTK for Intel Macs any more, so an
+        # Intel build compiles everything and takes hours.
+        runner: [macos-15]
     runs-on: ${{ matrix.runner }}
     continue-on-error: true
     steps:

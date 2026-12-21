@@ -184,8 +184,8 @@ To build the installer yourself (on Linux): `python3 packaging/windows/build.py`
 
 1. Download the `.dmg` from the
    [releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases):
-   `-apple-silicon` for Macs with an M1 or newer chip, `-intel` for older ones
-   (Apple menu → About This Mac shows which).
+   it's for Macs with an M1 or newer chip (Apple menu → About This Mac shows the chip).
+   On an Intel Mac, run GoveeHome from the repository instead (below).
 2. Open it and drag GoveeHome onto Applications.
 3. The app isn't signed by Apple, so the first start is refused. Open *System Settings →
    Privacy & Security*, scroll down to "GoveeHome was blocked" and click **Open Anyway**.
