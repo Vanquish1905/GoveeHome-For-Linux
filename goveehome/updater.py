@@ -8,9 +8,12 @@ How the running copy was installed decides how it is updated:
   existing environment and records the installed commit.
 * ``checkout``: running straight from a git clone. Updated with
   ``git pull --ff-only``.
-* ``windows``: the Windows installer. The newest published release on GitHub
-  is checked; its setup .exe is downloaded and runs (silently) once the app
-  has closed, then starts the new version.
+* ``windows``: the Windows installer. Like ``installer``, the newest commit
+  of the main branch is checked. Its app code is put into
+  %LOCALAPPDATA%\GoveeHome\app, which the bundled Python prefers over the
+  copy in Program Files while it is at least as new (no admin rights
+  needed). When a published release has a newer setup .exe, that is used
+  instead: it also brings a new GTK and Python.
 * ``other``: e.g. an RPM. We can tell that an update exists, but installing
   it is up to the package manager.
 """
@@ -95,8 +98,13 @@ def _git(repo: Path, *args: str) -> str:
 def installed(prefix_path: str | None = None, package_dir: Path | None = None) -> Installed:
     from goveehome import platform
     if platform.WINDOWS and platform.frozen():
-        bundle = os.environ.get("GOVEEHOME_BUNDLE")
-        return Installed("windows", __version__, None, Path(bundle).parent if bundle else None)
+        here = Path(__file__).resolve().parent.parent          # ...\app (bundled or updated copy)
+        info = {}
+        try:
+            info = json.loads((here / INSTALL_INFO).read_text())
+        except (OSError, ValueError):
+            pass
+        return Installed("windows", __version__, info.get("commit") or None, platform.app_overlay())
     prefix = Path(prefix_path or sys.prefix).resolve()
     package_dir = (package_dir or Path(__file__).resolve().parent)
     if prefix.name == "venv" and prefix.parent.name == "goveehome":
@@ -162,9 +170,20 @@ def check_release(current: Installed, opener=None) -> UpdateInfo:
     return info
 
 
+def _newer_setup(current: Installed, opener=None) -> UpdateInfo | None:
+    """Windows: a published release with a newer setup, if there is one."""
+    try:
+        info = check_release(current, opener)
+    except UpdateError:
+        return None
+    return info if info.available else None
+
+
 def check(current: Installed, opener=None) -> UpdateInfo:
     if current.mode == "windows":
-        return check_release(current, opener)
+        setup = _newer_setup(current, opener)
+        if setup is not None:
+            return setup
     head = _json(f"{API}/commits/{BRANCH}", opener)
     sha = head["sha"]
     date = (head.get("commit", {}).get("committer") or {}).get("date", "")
@@ -246,10 +265,11 @@ def apply(current: Installed, info: UpdateInfo, log_line: Callable[[str], None] 
     update never touches; a copy is still put into its backups folder first.
     """
     backup_settings(log_line)
+    if current.mode == "windows" and not info.download:
+        _apply_app_code(current, info, log_line, opener)
+        return
     if current.mode == "windows":
         global pending_installer
-        if not info.download:
-            raise UpdateError("The release has no Windows setup")
         log_line(f"Downloading {info.download.rsplit('/', 1)[-1]}…")
         data = _get(info.download, opener, accept="application/octet-stream")
         if not data.startswith(b"MZ"):
@@ -281,6 +301,37 @@ def apply(current: Installed, info: UpdateInfo, log_line: Callable[[str], None] 
         env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep) if p != venv_bin)
         _run(["bash", str(src / "install.sh"), "--update"], log_line, env=env, cwd=src)
     log_line("Update installed.")
+
+
+def _apply_app_code(current: Installed, info: UpdateInfo, log_line, opener=None) -> None:
+    """Windows: put the new app code next to the user's settings, checked before it's used."""
+    import compileall
+    target = current.path
+    if target is None:
+        raise UpdateError("Don't know where to put the update")
+    log_line(f"Downloading {GITHUB_REPO} at {info.commit[:7]}…")
+    data = _get(TARBALL + info.commit, opener, accept="application/octet-stream")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = target.with_name(target.name + ".new")
+    old = target.with_name(target.name + ".old")
+    shutil.rmtree(staging, ignore_errors=True)
+    shutil.rmtree(old, ignore_errors=True)
+    with tempfile.TemporaryDirectory(prefix="goveehome-update-") as tmp:
+        src = _safe_extract(data, Path(tmp))
+        shutil.copytree(src / "goveehome", staging / "goveehome",
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    log_line("Checking the new files…")
+    if not compileall.compile_dir(str(staging), quiet=1, legacy=False):
+        shutil.rmtree(staging, ignore_errors=True)
+        raise UpdateError("The downloaded code doesn't compile; nothing was changed")
+    match = re.search(r'__version__\s*=\s*"([^"]+)"', (staging / "goveehome" / "__init__.py").read_text())
+    version = match.group(1) if match else info.version
+    (staging / INSTALL_INFO).write_text(json.dumps({"commit": info.commit, "version": version}))
+    if target.exists():
+        target.rename(old)
+    staging.rename(target)
+    shutil.rmtree(old, ignore_errors=True)
+    log_line(f"Version {version} is ready. Restart GoveeHome to use it.")
 
 
 def run_pending_installer() -> bool:

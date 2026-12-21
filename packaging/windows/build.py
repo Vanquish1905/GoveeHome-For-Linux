@@ -23,6 +23,7 @@ The result lands in dist/.
 import argparse
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -57,7 +58,7 @@ PARTS = {
     "gst-plugins-bad": ["lib/gstreamer-1.0/libgstwasapi2.dll", "lib/gstreamer-1.0/libgstwasapi.dll"],
 }
 # Pure Python packages from PyPI.
-PIP = ["mss", "soundcard"]
+PIP = ["mss", "soundcard", "certifi"]
 
 
 def log(*text):
@@ -129,16 +130,28 @@ def resolve(packages):
 
 def unpack(archive, stage, only=None):
     zstd = subprocess.run(["zstd", "-dc", str(archive)], check=True, capture_output=True).stdout
+    links = []
     with tarfile.open(fileobj=io.BytesIO(zstd)) as tar:
         for member in tar.getmembers():
             if not member.name.startswith("ucrt64/"):
                 continue
             member.name = member.name[len("ucrt64/"):]
-            if not member.name or member.issym() or member.islnk():
+            if not member.name:
                 continue
             if only is not None and member.name not in only:
                 continue
+            if member.issym() or member.islnk():
+                links.append(member)
+                continue
             tar.extract(member, stage, filter="data")
+    # Windows has no symbolic links to speak of: copy what they point to.
+    for member in links:
+        dest = stage / member.name
+        target = (dest.parent / member.linkname) if member.issym() else \
+            stage / member.linkname.removeprefix("ucrt64/")
+        if target.is_file() and not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(target, dest)
 
 
 def trim(stage, pyver):
@@ -268,12 +281,16 @@ def main():
     subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--no-deps", "--no-compile",
                     "--only-binary", ":all:", "--platform", "win_amd64",
                     "--python-version", pyver, "--implementation", "py", "--target", str(site), *PIP], check=True)
-    # Python 3.8+ no longer looks for DLLs on PATH; point it at bin\.
-    (site / "sitecustomize.py").write_text(
-        "import os, sys\n"
-        "_bin = os.path.join(sys.prefix, 'bin')\n"
-        "if hasattr(os, 'add_dll_directory') and os.path.isdir(_bin):\n"
-        "    os.add_dll_directory(_bin)\n")
+    shutil.copy(HERE / "sitecustomize.py", site / "sitecustomize.py")
+
+    # MSYS2 fills the certificate bundles in an install script; use certifi's.
+    cacert = next(site.glob("certifi/cacert.pem"))
+    for rel in ("etc/ssl/certs/ca-bundle.crt", "etc/ssl/cert.pem",
+                "etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"):
+        dest = stage / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.unlink(missing_ok=True)
+        shutil.copy(cacert, dest)
 
     log("trimming")
     trim(stage, pyver)
@@ -285,6 +302,13 @@ def main():
     app = stage / "app"
     shutil.copytree(REPO / "goveehome", app / "goveehome",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    # which commit this is, so the updater can tell what's new
+    try:
+        commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True,
+                                text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = ""
+    (app / "installed.json").write_text(json.dumps({"commit": commit, "version": version}))
     icons = stage / "share" / "icons" / "hicolor" / "scalable" / "apps"
     icons.mkdir(parents=True, exist_ok=True)
     shutil.copy(REPO / "data" / "icons" / "io.github.vanquish1905.GoveeHome.svg", icons)

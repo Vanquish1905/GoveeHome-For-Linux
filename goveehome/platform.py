@@ -42,6 +42,12 @@ def config_base() -> Path:
     return Path(base) / "goveehome"
 
 
+def app_overlay() -> Path:
+    """Windows: where updates of the app code go (the install folder needs admin rights)."""
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    return Path(base) / "GoveeHome" / "app"
+
+
 # starting with the computer ------------------------------------------------------------
 
 def launch_command() -> list[str]:

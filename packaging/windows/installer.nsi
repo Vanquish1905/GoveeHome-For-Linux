@@ -80,8 +80,8 @@ Section "GoveeHome" Main
 
   ; Light replies arrive on UDP port 4002.
   nsExec::Exec 'netsh advfirewall firewall delete rule name="GoveeHome"'
-  nsExec::Exec 'netsh advfirewall firewall add rule name="GoveeHome" dir=in action=allow program="$INSTDIR\GoveeHome.exe" enable=yes profile=private,domain'
-  nsExec::Exec 'netsh advfirewall firewall add rule name="GoveeHome" dir=in action=allow protocol=UDP localport=4002 enable=yes profile=private,domain'
+  nsExec::Exec 'netsh advfirewall firewall add rule name="GoveeHome" dir=in action=allow program="$INSTDIR\GoveeHome.exe" enable=yes profile=any'
+  nsExec::Exec 'netsh advfirewall firewall add rule name="GoveeHome" dir=in action=allow protocol=UDP localport=4002 enable=yes profile=any'
 
   CreateShortcut "$SMPROGRAMS\GoveeHome.lnk" "$INSTDIR\GoveeHome.exe" "" "$INSTDIR\goveehome.ico"
 

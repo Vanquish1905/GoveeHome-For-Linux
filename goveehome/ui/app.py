@@ -68,7 +68,11 @@ SHORTCUTS = """
 
 class Application(Adw.Application):
     def __init__(self, background: bool = False):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.FLAGS_NONE)
+        # Windows and macOS have no session bus: one copy is ensured by
+        # goveehome.single_instance instead of D-Bus (see main()).
+        flags = Gio.ApplicationFlags.NON_UNIQUE if sys.platform in ("win32", "darwin") \
+            else Gio.ApplicationFlags.FLAGS_NONE
+        super().__init__(application_id=APP_ID, flags=flags)
         GLib.set_application_name(APP_NAME)
         self.config = Config()
         self.manager = DeviceManager(self.config)
@@ -422,8 +426,18 @@ def main() -> int:
     logging.basicConfig(level=logging.DEBUG if os.environ.get("GOVEEHOME_DEBUG") else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
     argv = [a for a in sys.argv if a != "--background"]
+    listener = None
+    if sys.platform in ("win32", "darwin"):
+        from goveehome import single_instance
+        if single_instance.ask_running_copy():
+            return 0                 # the running copy shows its window
     app = Application(background="--background" in sys.argv)
+    if sys.platform in ("win32", "darwin"):
+        listener = single_instance.Listener(lambda: GLib.idle_add(lambda: (app.activate(), False)[1]))
+        listener.start()
     code = app.run(argv)
+    if listener is not None:
+        listener.stop()
     if app.restart_requested:
         # the app has let go of its D-Bus name by now, so a new instance can start
         from goveehome import updater

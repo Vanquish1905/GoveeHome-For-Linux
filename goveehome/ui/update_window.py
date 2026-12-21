@@ -113,7 +113,7 @@ class UpdateWindow(Adw.Window):
         return text
 
     def _show_info(self, info: updater.UpdateInfo):
-        latest = f"version {info.version}" if self.current.mode == "windows" else \
+        latest = f"version {info.version}" if info.download else \
             f"version {info.version} ({info.commit[:7]})"
         if not info.available:
             self.title.set_label("GoveeHome is up to date")
@@ -183,7 +183,7 @@ class UpdateWindow(Adw.Window):
             self.primary.set_label("Try again")
             self.primary.set_visible(True)
             return GLib.SOURCE_REMOVE
-        if self.current.mode == "windows":
+        if self.current.mode == "windows" and self.info is not None and self.info.download:
             self.title.set_label("Update downloaded")
             self.subtitle.set_label("Restart GoveeHome: the new version installs and starts by itself.")
         else:

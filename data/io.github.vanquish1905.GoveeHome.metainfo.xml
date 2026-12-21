@@ -38,6 +38,14 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="1.8.12" date="2026-12-21">
+      <description>
+        <p>Windows: lights are found again (secure connections, every network adapter, the
+        firewall rule on public networks), updates install from inside the app, and starting
+        with the computer works. Only one copy runs at a time. A brighter, more colourful
+        look with Ocean as the new default theme.</p>
+      </description>
+    </release>
     <release version="1.8.11" date="2026-12-21">
       <description>
         <p>A new look: eight themes, light and dark mode and an optional glass look, chosen in

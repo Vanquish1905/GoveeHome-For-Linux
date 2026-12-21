@@ -16,6 +16,7 @@ import json
 import logging
 import socket
 import struct
+import sys
 import threading
 from collections.abc import Callable, Sequence
 
@@ -93,6 +94,32 @@ def parse_status(data: dict) -> dict:
     return out
 
 
+def local_addresses() -> list[str]:
+    """IPv4 addresses of this computer's network adapters, without loopback."""
+    found: list[str] = []
+    try:
+        infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET, socket.SOCK_DGRAM)
+    except OSError:
+        infos = []
+    for info in infos:
+        address = info[4][0]
+        if address not in found and not address.startswith(("127.", "169.254.")):
+            found.append(address)
+    # the adapter with the default route, which gethostname() may not list (Linux)
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.connect(("10.255.255.255", 1))
+            address = probe.getsockname()[0]
+        finally:
+            probe.close()
+        if address not in found and not address.startswith(("127.", "0.")):
+            found.append(address)
+    except OSError:
+        pass
+    return found
+
+
 ScanCallback = Callable[[dict], None]
 StatusCallback = Callable[[str, dict], None]
 
@@ -119,15 +146,9 @@ class LanClient:
             return True
         self._tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         self._tx.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+        self.shared_port = False
         try:
-            rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-            rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            if hasattr(socket, "SO_REUSEPORT"):
-                try:
-                    rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-                except OSError:
-                    pass
-            rx.bind((self.interface_ip, LISTEN_PORT))
+            rx = self._listen_socket()
             try:
                 mreq = struct.pack("4s4s", socket.inet_aton(MULTICAST_GROUP), socket.inet_aton("0.0.0.0"))
                 rx.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
@@ -144,6 +165,36 @@ class LanClient:
         self._thread = threading.Thread(target=self._receive_loop, name="govee-lan-rx", daemon=True)
         self._thread.start()
         return True
+
+    def _listen_socket(self) -> socket.socket:
+        """The socket the lights answer to (UDP 4002).
+
+        On Windows a port can be shared by several programs, but every reply then
+        reaches only one of them. So the port is taken alone if possible; when
+        another program (Govee's own app, a second GoveeHome) already has it, it
+        is shared and `shared_port` tells the user why lights may be missing.
+        """
+        if sys.platform == "win32":
+            rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            try:
+                rx.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1)
+            except OSError:
+                pass
+            try:
+                rx.bind((self.interface_ip, LISTEN_PORT))
+                return rx
+            except OSError:
+                rx.close()
+                self.shared_port = True
+        rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+        rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if hasattr(socket, "SO_REUSEPORT"):
+            try:
+                rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            except OSError:
+                pass
+        rx.bind((self.interface_ip, LISTEN_PORT))
+        return rx
 
     def stop(self) -> None:
         self._running.clear()
@@ -170,9 +221,28 @@ class LanClient:
     def scan(self, extra_hosts: Sequence[str] = ()) -> None:
         msg = scan_message()
         self._send(msg, (MULTICAST_GROUP, SCAN_PORT))
+        # A PC with several network adapters (VPN, Hyper-V, WSL, Docker, Wi-Fi and
+        # cable) sends multicast out of only one of them by default, often the
+        # wrong one: ask on each of them.
+        for address in local_addresses():
+            self._send_from(msg, address)
         for host in extra_hosts:
             if not (self.blocked and self.blocked(host)):
                 self._send(msg, (host, SCAN_PORT))
+
+    def _send_from(self, payload: bytes, interface: str) -> None:
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+        except OSError:
+            return
+        try:
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(interface))
+            sock.sendto(payload, (MULTICAST_GROUP, SCAN_PORT))
+        except OSError as exc:
+            log.debug("scan via %s failed: %s", interface, exc)
+        finally:
+            sock.close()
 
     def send(self, ip: str, payload: bytes) -> None:
         if self.blocked and self.blocked(ip):

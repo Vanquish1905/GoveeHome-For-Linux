@@ -1,5 +1,5 @@
 Name:           goveehome
-Version:        1.8.11
+Version:        1.8.12
 Release:        1%{?dist}
 Summary:        Lightweight open source desktop app for Govee lights
 
@@ -68,6 +68,8 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/*.metainfo.xml
 %{_userunitdir}/goveehome-sync.service
 
 %changelog
+* Mon Dec 21 2026 vanquish1905 <vanquish.16.3.1905@gmail.com> - 1.8.12-1
+- Lights found again on Windows, updates and start with the computer on Windows, brighter look
 * Mon Dec 21 2026 vanquish1905 <vanquish.16.3.1905@gmail.com> - 1.8.11-1
 - New look with themes, light and dark mode and glass effects; music sync on Windows fixed
 * Mon Dec 21 2026 vanquish1905 <vanquish.16.3.1905@gmail.com> - 1.8.10-1

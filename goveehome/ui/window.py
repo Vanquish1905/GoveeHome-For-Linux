@@ -23,11 +23,22 @@ SECTION_TITLES = {0: "Light shows", 0.5: "Automation", 1: "Groups", 2: "Lights"}
 class SidebarRow(Gtk.ListBoxRow):
     section = 0
 
-    def __init__(self, title: str, subtitle: str = "", icon: str | None = None):
+    def __init__(self, title: str, subtitle: str = "", icon: str | None = None, badge: str | None = None):
         super().__init__()
-        box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
+        box = Gtk.Box(spacing=12, margin_top=5, margin_bottom=5, margin_start=4, margin_end=6)
         self.lead = Gtk.Image(icon_name=icon) if icon else ColorDot(12)
-        box.append(self.lead)
+        if badge:
+            # a small coloured tile behind the icon, one colour per kind of page
+            tile = Gtk.Box(valign=Gtk.Align.CENTER, halign=Gtk.Align.START, homogeneous=True)
+            tile.set_size_request(28, 28)
+            tile.add_css_class("icon-badge")
+            tile.add_css_class(badge)
+            self.lead.set_halign(Gtk.Align.CENTER)
+            self.lead.set_valign(Gtk.Align.CENTER)
+            tile.append(self.lead)
+            box.append(tile)
+        else:
+            box.append(self.lead)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, hexpand=True)
         self.title = Gtk.Label(label=title, xalign=0, ellipsize=3)
         self.subtitle = Gtk.Label(label=subtitle, xalign=0, ellipsize=3)
@@ -51,7 +62,7 @@ class ShowRow(SidebarRow):
     section = 0
 
     def __init__(self, kind, title, subtitle, icon, order):
-        super().__init__(title, subtitle, icon)
+        super().__init__(title, subtitle, icon, badge=kind)
         self.kind = kind
         self.order = order
 
@@ -64,7 +75,7 @@ class GroupRow(SidebarRow):
 
     def __init__(self, group: dict | None):
         name = group["name"] if group else "All lights"
-        super().__init__(name, icon="view-app-grid-symbolic" if group else "view-grid-symbolic")
+        super().__init__(name, icon="view-app-grid-symbolic" if group else "view-grid-symbolic", badge="groups")
         self.group_id = group["id"] if group else ALL_LIGHTS
 
     def sort_key(self):
@@ -75,7 +86,8 @@ class SchedulesRow(SidebarRow):
     section = 0.5
 
     def __init__(self):
-        super().__init__("Schedules", "Lights on, off and sunrise by time", icon="alarm-symbolic")
+        super().__init__("Schedules", "Lights on, off and sunrise by time", icon="alarm-symbolic",
+                         badge="schedules")
 
     def sort_key(self):
         return (0.5, "")
@@ -85,8 +97,7 @@ class UpdateRow(SidebarRow):
     section = -1
 
     def __init__(self):
-        super().__init__("Update available", "", icon="software-update-available-symbolic")
-        self.lead.add_css_class("accent")
+        super().__init__("Update available", "", icon="software-update-available-symbolic", badge="update")
 
     def sort_key(self):
         return (-1, "")

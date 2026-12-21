@@ -34,7 +34,7 @@ THEMES: dict[str, Theme] = {
     "sand": Theme("Sand", "#93652a", "#dcaa66", "#6b5a45", "#b98d4e"),
     "midnight": Theme("Midnight", "#3462c9", "#82a8ff", "#16203a", "#3150a8", deep=True),
 }
-DEFAULT_THEME = "graphite"
+DEFAULT_THEME = "ocean"
 
 SCHEMES = {"system": "Follow the system", "light": "Light", "dark": "Dark"}
 
@@ -82,15 +82,21 @@ def palette(theme: Theme, dark: bool) -> dict[str, RGB]:
                     "header": (14, 15, 18), "popover": (30, 32, 38)}
             amount = 0.22
         else:
-            base = {"window": (30, 31, 34), "view": (25, 26, 29), "sidebar": (38, 39, 43),
-                    "header": (30, 31, 34), "popover": (48, 49, 54)}
-            amount = 0.10
+            base = {"window": (24, 26, 32), "view": (19, 21, 26), "sidebar": (30, 33, 41),
+                    "header": (24, 26, 32), "popover": (40, 43, 52)}
+            amount = 0.20
     else:
-        base = {"window": (246, 247, 249), "view": (255, 255, 255), "sidebar": (236, 238, 241),
-                "header": (246, 247, 249), "popover": (255, 255, 255)}
-        amount = 0.06
+        base = {"window": (245, 247, 250), "view": (255, 255, 255), "sidebar": (233, 237, 243),
+                "header": (245, 247, 250), "popover": (255, 255, 255)}
+        amount = 0.09
     if theme.accent is None:       # classic: libadwaita's own greys
         amount = 0.0
+        if dark:
+            base = {"window": (34, 34, 38), "view": (29, 29, 32), "sidebar": (46, 46, 50),
+                    "header": (34, 34, 38), "popover": (54, 54, 58)}
+        else:
+            base = {"window": (250, 250, 251), "view": (255, 255, 255), "sidebar": (235, 235, 237),
+                    "header": (250, 250, 251), "popover": (255, 255, 255)}
     out = {name: mix(rgb, tint, amount if name != "view" else amount * 0.5) for name, rgb in base.items()}
     if theme.accent:
         accent = hex_rgb(theme.accent_dark if dark else theme.accent)
@@ -145,7 +151,7 @@ def build_css(theme_id: str, dark: bool, glass: bool) -> str:
 .goveehome .navigation-sidebar > row:selected:hover {{
   background-color: {rgba(accent, 0.26 if dark else 0.19)};
 }}
-.goveehome .navigation-sidebar > row:selected image {{
+.goveehome .navigation-sidebar > row:selected > box > image {{
   color: {css_hex(accent_text)};
 }}
 """)
@@ -159,20 +165,23 @@ def _glass_css(theme: Theme, pal: dict[str, RGB], dark: bool) -> str:
     accent = pal.get("accent_bg", hex_rgb(theme.glow))
     win = pal["window"]
     if dark:
-        card, edge, top, shade = rgba((255, 255, 255), 0.055), rgba((255, 255, 255), 0.08), \
-            rgba((255, 255, 255), 0.07), "0 1px 2px rgba(0,0,0,0.25), 0 6px 16px rgba(0,0,0,0.10)"
-        side, head = rgba(pal["sidebar"], 0.55), rgba(win, 0.35)
-        g1, g2 = 0.30 if theme.deep else 0.20, 0.16
+        card = rgba(mix((255, 255, 255), accent, 0.35), 0.065)
+        edge, top = rgba((255, 255, 255), 0.09), rgba((255, 255, 255), 0.08)
+        shade = "0 1px 2px rgba(0,0,0,0.25), 0 6px 16px rgba(0,0,0,0.10)"
+        side, head = rgba(pal["sidebar"], 0.50), rgba(win, 0.30)
+        g1, g2 = (0.42, 0.30) if theme.deep else (0.34, 0.26)
     else:
-        card, edge, top, shade = rgba((255, 255, 255), 0.66), rgba((255, 255, 255), 0.95), \
-            rgba((255, 255, 255), 0.9), "0 1px 2px rgba(0,0,0,0.05), 0 6px 18px rgba(20,30,50,0.06)"
-        side, head = rgba(pal["sidebar"], 0.55), rgba(win, 0.45)
-        g1, g2 = 0.16, 0.12
+        card = rgba(mix((255, 255, 255), accent, 0.04), 0.70)
+        edge, top = rgba((255, 255, 255), 0.95), rgba((255, 255, 255), 0.9)
+        shade = "0 1px 2px rgba(0,0,0,0.05), 0 6px 18px rgba(20,30,50,0.06)"
+        side, head = rgba(pal["sidebar"], 0.50), rgba(win, 0.40)
+        g1, g2 = 0.26, 0.18
     return f"""
 window.goveehome.background {{
   background-image:
     radial-gradient(circle farthest-side at 8% 0%, {rgba(glow, g1)}, transparent),
-    radial-gradient(circle farthest-side at 100% 100%, {rgba(accent, g2)}, transparent);
+    radial-gradient(circle farthest-side at 100% 100%, {rgba(accent, g2)}, transparent),
+    radial-gradient(circle farthest-side at 100% 0%, {rgba(accent, g2 * 0.45)}, transparent);
 }}
 .goveehome .sidebar-pane,
 .goveehome .sidebar-pane headerbar {{
@@ -222,6 +231,9 @@ class Appearance:
         return self.config.section("appearance")
 
     def apply(self) -> None:
+        if not self.settings.get("theme_chosen") and self.settings.get("theme") == "graphite":
+            # 1.8.11 started everyone on Graphite; move those who never picked one
+            self.config.set_in("appearance", "theme", DEFAULT_THEME, save=False)
         scheme = self.settings.get("scheme", "system")
         self.manager.set_color_scheme({
             "light": Adw.ColorScheme.FORCE_LIGHT,

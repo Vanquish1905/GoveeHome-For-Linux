@@ -77,7 +77,8 @@ DEFAULTS: dict = {
     "schedules": [],              # see goveehome.schedules
     "appearance": {
         "scheme": "system",       # "system", "light" or "dark"
-        "theme": "graphite",      # see goveehome/ui/theme.py
+        "theme": "ocean",         # see goveehome/ui/theme.py
+        "theme_chosen": False,    # picked by the user (not just the default)
         "glass": True,            # see-through panels and soft colour in the background
     },
     "background": {

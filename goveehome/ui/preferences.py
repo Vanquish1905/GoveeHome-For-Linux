@@ -87,7 +87,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
                 lead = btn
             else:
                 btn.set_group(lead)
-            btn.connect("toggled", lambda b, k=key: b.get_active() and appearance.change(theme=k))
+            btn.connect("toggled", lambda b, k=key: b.get_active() and appearance.change(theme=k, theme_chosen=True))
             flow.append(btn)
             self._theme_buttons.append(btn)
         group.add(flow)

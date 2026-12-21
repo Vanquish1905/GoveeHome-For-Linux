@@ -93,7 +93,7 @@ make rpm
 ```
 
 ```bash
-sudo dnf install ~/rpmbuild/RPMS/noarch/goveehome-1.8.11-1.*.noarch.rpm
+sudo dnf install ~/rpmbuild/RPMS/noarch/goveehome-1.8.12-1.*.noarch.rpm
 ```
 
 ## 3. Install on other distributions, Windows and macOS
@@ -127,8 +127,9 @@ sudo ufw allow 4002/udp
 3. Start GoveeHome from the Start menu.
 
 The installer brings its own GTK and Python, so nothing else needs installing. It also adds a
-firewall rule so the lights' replies (UDP port 4002) get through. If Windows still asks
-whether GoveeHome may use the network, allow it for private networks.
+firewall rule so the lights' replies (UDP port 4002) get through, on every kind of network
+(Windows calls a new Wi-Fi "Public" by default). If Windows still asks whether GoveeHome may
+use the network, allow it.
 
 What's different on Windows:
 
@@ -139,8 +140,16 @@ What's different on Windows:
   on (Windows counts recording the speakers as microphone access).
 - *Start with the computer* adds GoveeHome to the programs Windows starts at login
   (Task Manager → Startup apps).
-- *Check for Updates…* downloads the newest installer from the releases page and installs it
-  when GoveeHome restarts.
+- *Check for Updates…* gets the newest version straight from GitHub, like on Linux. Small
+  updates go into `%LOCALAPPDATA%\GoveeHome\app` and need no administrator rights; when a
+  new installer is published on the releases page, that one is downloaded and installed
+  instead. If you installed 1.8.11 or older, install 1.8.12 by hand once: those builds
+  couldn't make secure connections, so they can't update themselves.
+- Only one copy runs at a time. Starting GoveeHome again while it runs in the background
+  (for example after *Start with the computer*) brings its window back.
+- If no lights show up, close Govee's own desktop app and anything else that listens for
+  Govee lights: only one program at a time gets their replies. GoveeHome says so when it
+  notices another program on the port.
 - Settings, presets and animations are in `%APPDATA%\GoveeHome`. Uninstalling (Settings →
   Apps) keeps them.
 - Bluetooth lights aren't supported in the Windows build yet; LAN and cloud work.
@@ -452,7 +461,7 @@ stops all of them.
 ### Themes and the glass look
 
 *Preferences → Appearance* changes how the app looks: *System*, *Light* or *Dark*, one of
-eight themes (Classic is the plain GNOME look) and *Glass effects*, the see-through panels
+eight themes (Ocean is the default, Classic is the plain GNOME look) and *Glass effects*, the see-through panels
 with a soft colour behind them. Switch the glass off if you prefer flat, solid surfaces;
 everything else stays the same. Changes apply straight away.
 

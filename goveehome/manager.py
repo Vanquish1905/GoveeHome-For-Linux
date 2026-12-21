@@ -70,6 +70,9 @@ class DeviceManager:
     def start(self, rescan: bool = True) -> None:
         if not self.lan.start():
             self._error(self.lan.error or "LAN control is unavailable")
+        elif getattr(self.lan, "shared_port", False):
+            self._error("Another program also listens for Govee lights (UDP port 4002), for example "
+                        "Govee's own app. Close it if your lights don't show up.")
         if self.config.get("bluetooth") and not self.ble.start():
             self._error("Bluetooth is enabled but the 'bleak' package is missing")
         self.discover()
