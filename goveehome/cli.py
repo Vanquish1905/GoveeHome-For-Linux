@@ -68,6 +68,42 @@ def cmd_list(args) -> int:
     return 0
 
 
+def cmd_block(args) -> int:
+    manager = _manager(args)
+    _wait_for_devices(manager, args.timeout)
+    device = manager.find(args.target)
+    if device is None:
+        manager.stop()
+        raise SystemExit(f"No light matches {args.target!r}. Run 'goveehome-cli list' to see what was found.")
+    manager.block(device)
+    print(f"Blocked {device.display_name} ({device.id}). This computer won't send it anything any more.")
+    manager.stop()
+    return 0
+
+
+def cmd_unblock(args) -> int:
+    config = Config()
+    entries = [b for b in config.get("blocked_devices") or [] if isinstance(b, dict)]
+    q = args.target.strip().lower()
+    match = [b for b in entries if q in (str(b.get("id", "")).lower(), str(b.get("ip", "")).lower(),
+                                         str(b.get("name", "")).lower())]
+    if len(match) != 1:
+        raise SystemExit(f"No blocked light matches {args.target!r}. 'goveehome-cli blocked' lists them.")
+    config.set("blocked_devices", [b for b in entries if b is not match[0]])
+    print(f"Unblocked {match[0].get('name') or match[0].get('id')}.")
+    return 0
+
+
+def cmd_blocked(args) -> int:
+    config = Config()
+    entries = [b for b in config.get("blocked_devices") or [] if isinstance(b, dict)]
+    if not entries:
+        print("No blocked lights.")
+    for b in entries:
+        print(f"{b.get('name') or '?'}  {b.get('sku') or ''}  {b.get('ip') or b.get('ble_address') or ''}  {b.get('id')}")
+    return 0
+
+
 def _each(args, fn) -> int:
     manager = _manager(args)
     _wait_for_devices(manager, args.timeout)
@@ -458,6 +494,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--check", action="store_true", help="only show whether an update exists")
     s.add_argument("--force", action="store_true", help="reinstall even when up to date")
     s.set_defaults(func=cmd_update)
+
+    s = sub.add_parser("block", help="hide a light that isn't yours and never contact it again")
+    s.add_argument("target", help="name, IP or id")
+    s.set_defaults(func=cmd_block)
+    s = sub.add_parser("unblock", help="undo 'block'")
+    s.add_argument("target", help="name, IP or id of the blocked light")
+    s.set_defaults(func=cmd_unblock)
+    sub.add_parser("blocked", help="list blocked lights").set_defaults(func=cmd_blocked)
 
     for name, func, text in (("on", cmd_on, "turn on"), ("off", cmd_off, "turn off")):
         s = sub.add_parser(name, help=text)

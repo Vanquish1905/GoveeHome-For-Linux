@@ -91,7 +91,7 @@ make rpm
 ```
 
 ```bash
-sudo dnf install ~/rpmbuild/RPMS/noarch/goveehome-1.8.9-1.*.noarch.rpm
+sudo dnf install ~/rpmbuild/RPMS/noarch/goveehome-1.8.10-1.*.noarch.rpm
 ```
 
 ## 3. Install on other distributions, Windows and macOS
@@ -513,8 +513,23 @@ To get one: Govee Home phone app → **Profile** (bottom right) → gear icon �
 Key**. Fill in the form; the key arrives by e-mail, usually within minutes.
 
 Paste it into GoveeHome → menu → **Preferences** → **API key** and press the check mark. The
-app confirms how many devices it found on your account. The key is stored in
-`~/.config/goveehome/config.json`, readable only by your user.
+app confirms how many devices it found on your account. The key is stored in the settings
+file (`~/.config/goveehome/config.json`, on Windows `%APPDATA%\GoveeHome\config.json`),
+readable only by your user.
+
+**A light without LAN Control** (older models, or ones where the switch is missing in the
+phone app) works through the key alone:
+
+1. Set the light up in the Govee Home phone app as usual, so it's on your Govee account and
+   online (Wi-Fi).
+2. Get the key and paste it into Preferences as above.
+3. The light appears in the sidebar by itself within a few seconds, under the name it has in
+   the phone app. Nothing else to set up, and the PC doesn't need to be in the same network.
+
+Through the cloud you get power, brightness, colour, white, scenes, segments and the light's
+own music mode. Every command takes a moment (it goes via Govee's servers), and Govee
+allows a limited number of commands per day, so screen sync, music sync and effects only run
+on lights with LAN Control.
 
 ## 10. Optional: Bluetooth
 
@@ -532,6 +547,18 @@ sudo systemctl enable --now bluetooth
 ```
 
 ## 11. Troubleshooting
+
+**A light that isn't yours shows up**
+
+Govee lights answer anyone who searches the network, so in a shared flat or house a
+neighbour's light can appear. Open it in the sidebar and press **Block** at the bottom of
+its page. It's gone for good, and this computer never sends it anything again: no commands,
+no light shows, not even the search. Blocked lights are listed in *Preferences → Blocked
+lights*, where **Unblock** brings one back. On the command line: `goveehome-cli block
+<name>`, `goveehome-cli blocked` and `goveehome-cli unblock <name>`.
+
+(*Forget* is different: it only removes a light from the list until it answers the next
+search.)
 
 **No lights found**
 

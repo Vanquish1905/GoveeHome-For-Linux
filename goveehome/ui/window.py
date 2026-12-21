@@ -409,6 +409,28 @@ class MainWindow(Adw.ApplicationWindow):
     def forget_device(self, device: Device) -> None:
         self.manager.forget(device)
 
+    def block_device(self, device: Device) -> None:
+        dialog = Adw.MessageDialog(
+            transient_for=self, modal=True, heading=f"Block {device.display_name}?",
+            body="The light disappears from GoveeHome and this computer won't send it anything "
+                 "any more, not even a search. Other phones and computers are not affected.\n\n"
+                 "You can unblock it again in Preferences → Blocked lights.")
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("block", "Block")
+        dialog.set_response_appearance("block", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+
+        def answered(_d, response):
+            if response != "block":
+                return
+            self.manager.block(device)
+            for engine in self.app.engines.values():
+                engine.reload()
+            self.toast(f"{device.display_name} is blocked")
+        dialog.connect("response", answered)
+        dialog.present()
+
     def _on_close(self, *_):
         if self.app.keep_in_background():
             self.set_visible(False)

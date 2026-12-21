@@ -17,6 +17,8 @@ It started on Linux and now also runs on **Windows** (installer on the
 - Finds your lights on the local network by itself (Govee LAN API, no account needed)
 - Power, brightness, colour, white temperature, saved colours and sleep timers
 - Groups, plus an *All lights* group
+- **Block a light** that isn't yours (a neighbour's on the same network): it's hidden for good
+  and this PC never sends it anything again
 - **Segment colours**: give every segment of a strip its own colour, like the segment
   colouring in the Govee app. Click or drag over segments, pick a colour; gradients, rainbow,
   alternating fills, brightness per segment, built-in and saved presets. Works over the LAN
@@ -213,6 +215,7 @@ goveehome-cli effect meteor --color "#ff2000" --size 40 --reverse
 goveehome-cli diagnose                              # check screen capture, its colours and the lights
 goveehome-cli test-light all                        # find out how each light takes colours
 goveehome-cli update                                # install the newest version from GitHub
+goveehome-cli block "Neighbour's strip"             # hide it, never contact it again (unblock, blocked)
 ```
 
 Targets can be a name (or part of one), an IP address, a device id, or `all`.

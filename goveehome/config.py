@@ -20,6 +20,7 @@ DEFAULTS: dict = {
     "version": CONFIG_VERSION,
     "cloud_api_key": "",
     "extra_hosts": [],            # IPs to scan directly when multicast is blocked
+    "blocked_devices": [],        # lights that are never shown or sent anything (a neighbour's)
     "bluetooth": False,
     "rescan_interval": 30,        # seconds, 0 disables background rescans
     "devices": {},                # device id -> cached Device.to_cache()

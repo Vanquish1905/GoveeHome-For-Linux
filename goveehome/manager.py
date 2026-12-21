@@ -36,6 +36,7 @@ class DeviceManager:
         self._listeners: list[Listener] = []
         self._pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="govee-io")
         self.lan = lan.LanClient(on_scan=self._on_lan_scan, on_status=self._on_lan_status)
+        self.lan.blocked = self._ip_blocked
         self.ble = ble.BleClient()
         self.cloud: CloudClient | None = None
         self._stream_state: dict[str, dict] = {}
@@ -106,6 +107,8 @@ class DeviceManager:
     # cache -------------------------------------------------------------------
     def _load_cache(self) -> None:
         for device_id, data in (self.config.get("devices") or {}).items():
+            if self.is_blocked(device_id):
+                continue
             device = Device.from_cache(device_id, data)
             custom = self.config.device_settings(device_id).get("name")
             if custom:
@@ -141,6 +144,68 @@ class DeviceManager:
             self.devices.pop(device.id, None)
         self._save_cache()
         self._emit("removed", device)
+
+    # blocked lights ----------------------------------------------------------
+    # A blocked light (usually a neighbour's on the same network) is never
+    # listed and never gets a single packet from this computer again: no
+    # commands, no status requests, no light shows, no cloud calls.
+
+    def blocked(self) -> list[dict]:
+        return [dict(b) for b in self.config.get("blocked_devices") or [] if isinstance(b, dict)]
+
+    def is_blocked(self, device_id: str | None = None, ble_address: str | None = None) -> bool:
+        for entry in self.blocked():
+            if device_id and entry.get("id") == device_id:
+                return True
+            address = (entry.get("ble_address") or "").lower()
+            if address and ble_address and address == ble_address.lower():
+                return True
+            if address and device_id and device_id.lower() == "ble:" + address:
+                return True
+        return False
+
+    def _ip_blocked(self, ip: str) -> bool:
+        """Last line of defence in the LAN client: the address of a blocked light.
+
+        Only while none of the user's own lights has that address now, in case
+        the router gave it to another light later on.
+        """
+        if not ip:
+            return False
+        if not any(entry.get("ip") == ip for entry in self.blocked()):
+            return False
+        with self._lock:
+            return not any(d.ip == ip for d in self.devices.values())
+
+    def block(self, device: Device) -> None:
+        """Forget a light for good and never contact it again."""
+        self._stream_state.pop(device.id, None)      # stop a light show without a goodbye packet
+        entries = [b for b in self.blocked() if b.get("id") != device.id]
+        entries.append({"id": device.id, "name": device.display_name, "sku": device.sku,
+                        "ip": device.ip or "", "ble_address": device.ble_address or "",
+                        "blocked": int(time.time())})
+        self.config.set("blocked_devices", entries, save=False)
+        if device.ip and device.ip in (self.config.get("extra_hosts") or []):
+            hosts = [h for h in self.config.get("extra_hosts") if h != device.ip]
+            self.config.set("extra_hosts", hosts, save=False)
+        groups = self.groups()
+        changed = False
+        for g in groups:
+            if device.id in g.get("members", []):
+                g["members"] = [m for m in g["members"] if m != device.id]
+                changed = True
+        if changed:
+            self.config.set("groups", groups, save=False)
+        with self._lock:
+            self.devices.pop(device.id, None)
+        self._save_cache()       # saves the config with everything above
+        self._emit("removed", device)
+        if changed:
+            self._emit("groups", None)
+
+    def unblock(self, device_id: str) -> None:
+        self.config.set("blocked_devices", [b for b in self.blocked() if b.get("id") != device_id])
+        self.discover()
 
     def rename(self, device: Device, name: str) -> None:
         device.name = name.strip()
@@ -213,11 +278,25 @@ class DeviceManager:
 
     def _on_lan_scan(self, data: dict) -> None:
         device_id = data.get("device") or data.get("ip")
+        if self.is_blocked(device_id):
+            self._follow_blocked_ip(device_id, data.get("ip"))
+            return
         sku = data.get("sku", "")
         existing = self.devices.get(device_id)
         name = None if existing and existing.name else skus.lookup(sku).name
         device = self._upsert(device_id, sku=sku, ip=data.get("ip"), name=name)
         self.lan.request_status(device.ip)
+
+    def _follow_blocked_ip(self, device_id: str, ip: str | None) -> None:
+        """Remember a blocked light's new address so nothing slips through to it."""
+        if not ip:
+            return
+        entries = self.blocked()
+        for entry in entries:
+            if entry.get("id") == device_id and entry.get("ip") != ip:
+                entry["ip"] = ip
+                self.config.set("blocked_devices", entries)
+                return
 
     def _on_lan_status(self, ip: str, data: dict) -> None:
         with self._lock:
@@ -237,6 +316,8 @@ class DeviceManager:
         for item in items:
             if item.get("type") not in (None, "devices.types.light"):
                 continue
+            if self.is_blocked(item.get("device")):
+                continue
             device = self._upsert(item["device"], sku=item.get("sku", ""), name=item.get("deviceName"),
                                   cloud=True)
             device.cloud_capabilities = item.get("capabilities") or []
@@ -252,6 +333,8 @@ class DeviceManager:
             return
         for address, name in found:
             device_id = "ble:" + address
+            if self.is_blocked(device_id, address):
+                continue
             sku = ble.sku_from_name(name)
             self._upsert(device_id, sku=sku, ble_address=address,
                          name=skus.lookup(sku).name if sku else name)
@@ -269,6 +352,8 @@ class DeviceManager:
 
     # state -----------------------------------------------------------------
     def refresh(self, device: Device) -> None:
+        if self.is_blocked(device.id):
+            return
         if device.ip:
             self.lan.request_status(device.ip)
         elif device.cloud and self.cloud:
@@ -284,6 +369,8 @@ class DeviceManager:
 
     # control -----------------------------------------------------------------
     def _dispatch(self, device: Device, lan_fn, ble_packet, cloud_fn) -> None:
+        if self.is_blocked(device.id, device.ble_address):
+            return
         transport = device.preferred_transport
         if transport is Transport.LAN:
             lan_fn(device.ip)
@@ -344,7 +431,7 @@ class DeviceManager:
 
     def load_scenes(self, device: Device, callback: Callable[[list[dict]], None]) -> None:
         """Cloud scenes plus the user's DIY scenes, passed to callback on a worker thread."""
-        if not (self.cloud and device.cloud):
+        if not (self.cloud and device.cloud) or self.is_blocked(device.id):
             callback([])
             return
 
@@ -362,6 +449,8 @@ class DeviceManager:
         self._pool.submit(run)
 
     def _cloud(self, device: Device, fn) -> None:
+        if self.is_blocked(device.id):
+            return
         if not (self.cloud and device.cloud):
             self._error("This needs the Govee API key (Preferences)")
             return
@@ -407,6 +496,8 @@ class DeviceManager:
         when the light can't be reached.
         """
         from goveehome import segments as seg
+        if self.is_blocked(device.id, device.ble_address):
+            return False
         colours = list(colours)
         count = len(colours)
         groups = seg.group_colours(colours)
@@ -488,6 +579,8 @@ class DeviceManager:
         return skus.segment_count(device.sku, segment_count(device.cloud_capabilities))
 
     def stream(self, device: Device, colors: Sequence[RGB], settings: dict | None = None) -> None:
+        if self.is_blocked(device.id, device.ble_address):
+            return
         settings = settings or self.stream_settings(device)
         now = time.monotonic()
         entry = self._stream_state.get(device.id)
@@ -528,7 +621,7 @@ class DeviceManager:
 
     def stream_stop(self, device: Device, restore: bool = True, settings: dict | None = None) -> None:
         entry = self._stream_state.pop(device.id, None)
-        if entry is None:
+        if entry is None or self.is_blocked(device.id, device.ble_address):
             return
         if entry.get("plain"):
             # colour + brightness commands (GoveeScreen style): put both back
@@ -605,6 +698,8 @@ class DeviceManager:
 
     def stream_plain(self, device: Device, rgb: RGB | None = None, brightness: float | None = None) -> None:
         """One colour and/or a brightness for the whole light, as GoveeScreen sends them."""
+        if self.is_blocked(device.id, device.ble_address):
+            return
         entry = self._stream_state.get(device.id)
         if entry is None:
             entry = self._stream_state[device.id] = {

@@ -292,6 +292,16 @@ class DevicePage(ControlPage):
         btn.connect("clicked", lambda *_: self.window.forget_device(d))
         forget.add_suffix(btn)
         group.add(forget)
+
+        block = Adw.ActionRow(title="Block this light",
+                              subtitle="For a light that isn't yours, like a neighbour's on the same "
+                                       "network. It never shows up again and this computer never "
+                                       "sends it anything. Undo in Preferences.")
+        btn = Gtk.Button(label="Block", valign=Gtk.Align.CENTER)
+        btn.add_css_class("destructive-action")
+        btn.connect("clicked", lambda *_: self.window.block_device(d))
+        block.add_suffix(btn)
+        group.add(block)
         self.page.add(group)
 
     # behaviour ---------------------------------------------------------------------

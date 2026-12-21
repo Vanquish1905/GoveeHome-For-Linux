@@ -110,6 +110,8 @@ class LanClient:
         self._thread: threading.Thread | None = None
         self._running = threading.Event()
         self.error: str | None = None
+        # returns True for an address that must never get anything from us
+        self.blocked: Callable[[str], bool] | None = None
 
     # lifecycle -----------------------------------------------------------
     def start(self) -> bool:
@@ -169,9 +171,13 @@ class LanClient:
         msg = scan_message()
         self._send(msg, (MULTICAST_GROUP, SCAN_PORT))
         for host in extra_hosts:
-            self._send(msg, (host, SCAN_PORT))
+            if not (self.blocked and self.blocked(host)):
+                self._send(msg, (host, SCAN_PORT))
 
     def send(self, ip: str, payload: bytes) -> None:
+        if self.blocked and self.blocked(ip):
+            log.debug("not sending to blocked light %s", ip)
+            return
         self._send(payload, (ip, CONTROL_PORT))
 
     def turn(self, ip: str, on: bool) -> None:

@@ -25,6 +25,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
         page.add(self._cloud_group())
         page.add(self._lan_group())
         page.add(self._ble_group())
+        page.add(self._blocked_group())
         self.add(page)
 
     def _switch(self, group, section, key, title, subtitle=None, on_change=None):
@@ -193,6 +194,41 @@ class PreferencesWindow(Adw.PreferencesWindow):
             warn.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
             group.add(warn)
         return group
+
+    def _blocked_group(self):
+        self.blocked_group = Adw.PreferencesGroup(
+            title="Blocked lights",
+            description="Lights that aren't yours. They are hidden and this computer never sends "
+                        "them anything. Block a light on its page.")
+        self._blocked_rows = []
+        self._fill_blocked()
+        return self.blocked_group
+
+    def _fill_blocked(self):
+        for row in self._blocked_rows:
+            self.blocked_group.remove(row)
+        self._blocked_rows = []
+        entries = self.manager.blocked()
+        if not entries:
+            row = Adw.ActionRow(title="No blocked lights")
+            row.add_css_class("dim-label")
+            self.blocked_group.add(row)
+            self._blocked_rows.append(row)
+            return
+        for entry in entries:
+            details = " · ".join(x for x in (entry.get("sku"), entry.get("ip") or entry.get("ble_address"),
+                                             entry.get("id")) if x)
+            row = Adw.ActionRow(title=GLib.markup_escape_text(entry.get("name") or entry.get("id", "?")),
+                                subtitle=GLib.markup_escape_text(details))
+            btn = Gtk.Button(label="Unblock", valign=Gtk.Align.CENTER)
+            btn.connect("clicked", self._unblock, entry.get("id"))
+            row.add_suffix(btn)
+            self.blocked_group.add(row)
+            self._blocked_rows.append(row)
+
+    def _unblock(self, _button, device_id):
+        self.manager.unblock(device_id)
+        self._fill_blocked()
 
     def _ble_group(self):
         has_bleak = ble.available()

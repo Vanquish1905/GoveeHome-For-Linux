@@ -1,5 +1,5 @@
 Name:           goveehome
-Version:        1.8.9
+Version:        1.8.10
 Release:        1%{?dist}
 Summary:        Control Govee lights on Linux and sync them with your screen
 
@@ -68,6 +68,8 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/*.metainfo.xml
 %{_userunitdir}/goveehome-sync.service
 
 %changelog
+* Mon Dec 21 2026 vanquish1905 <vanquish.16.3.1905@gmail.com> - 1.8.10-1
+- Block lights that aren't yours, setting up lights without LAN Control
 * Sun Dec 20 2026 vanquish1905 <vanquish.16.3.1905@gmail.com> - 1.8.9-1
 - Runs on Windows (installer) and macOS, screen and music sync on all three
 * Mon Nov 23 2026 vanquish1905 <vanquish.16.3.1905@gmail.com> - 1.8.8-1
