@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-14, macos-15-intel]     # Apple silicon, Intel
+        runner: [macos-15, macos-15-intel]     # Apple silicon, Intel
     runs-on: ${{ matrix.runner }}
     continue-on-error: true
     steps:
