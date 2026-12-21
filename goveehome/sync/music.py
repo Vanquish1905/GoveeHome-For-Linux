@@ -1,8 +1,8 @@
 """Music sync: lights react to whatever the PC is playing.
 
-Audio comes from the monitor of the default output (what you hear), through
-GStreamer's PulseAudio source, which PipeWire provides on current desktops.
-No microphone involved, so it works with headphones too.
+Audio comes from what the computer plays (the monitor of the default output
+on Linux, WASAPI loopback on Windows), through GStreamer. No microphone
+involved, so it works with headphones too. macOS uses the soundcard package.
 """
 
 from __future__ import annotations
@@ -38,7 +38,11 @@ PALETTE_LABELS = PALETTES
 
 
 class AudioCapture:
-    """Reads mono float samples from the desktop's audio output."""
+    """Reads mono float samples from what the computer plays, through GStreamer.
+
+    Linux: the monitor of the default output (PulseAudio / PipeWire).
+    Windows: WASAPI loopback of the default speakers.
+    """
 
     label = "System audio"
 
@@ -47,27 +51,50 @@ class AudioCapture:
         self._pipeline = None
         self._sink = None
 
+    def sources(self) -> list[str]:
+        """GStreamer sources to try, best first."""
+        import sys
+        if sys.platform == "win32":
+            return ["wasapi2src loopback=true low-latency=true",
+                    "wasapisrc loopback=true low-latency=true"]
+        return [f'pulsesrc device="{self.device}" client-name=GoveeHome '
+                f"buffer-time=40000 latency-time=10000"]
+
     def open(self) -> None:
+        import sys
         try:
             import gi
             gi.require_version("Gst", "1.0")
-            from gi.repository import Gst
+            from gi.repository import GLib, Gst
         except (ImportError, ValueError) as exc:
             raise SourceError("Music sync needs PyGObject and GStreamer") from exc
         Gst.init(None)
-        if Gst.ElementFactory.find("pulsesrc") is None:
+        tried = []
+        for source in self.sources():
+            element = source.split()[0]
+            if Gst.ElementFactory.find(element) is None:
+                tried.append(f"{element} is missing")
+                continue
+            desc = (f"{source} ! audioconvert ! audioresample ! "
+                    f"audio/x-raw,format=F32LE,channels=1,rate={RATE} ! "
+                    f"appsink name=sink max-buffers=64 drop=true sync=false")
+            try:
+                pipeline = Gst.parse_launch(desc)
+            except GLib.Error as exc:
+                tried.append(f"{element}: {exc}")
+                continue
+            if pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+                tried.append(f"{element}: {_bus_error(pipeline) or 'could not start'}")
+                pipeline.set_state(Gst.State.NULL)
+                continue
+            self._pipeline = pipeline
+            self._sink = pipeline.get_by_name("sink")
+            log.info("music sync records with %s", element)
+            return
+        if sys.platform != "win32" and tried == ["pulsesrc is missing"]:
             raise SourceError("Music sync needs the GStreamer PulseAudio plugin "
                               "(Fedora: gstreamer1-plugins-good)")
-        desc = (
-            f'pulsesrc device="{self.device}" client-name=GoveeHome buffer-time=40000 latency-time=10000 ! '
-            f"audioconvert ! audioresample ! audio/x-raw,format=F32LE,channels=1,rate={RATE} ! "
-            f"appsink name=sink max-buffers=64 drop=true sync=false"
-        )
-        self._pipeline = Gst.parse_launch(desc)
-        self._sink = self._pipeline.get_by_name("sink")
-        if self._pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
-            self.close()
-            raise SourceError("Could not open the audio output for recording")
+        raise SourceError("Could not record what the computer plays (" + "; ".join(tried) + ")")
 
     def read(self) -> np.ndarray:
         from gi.repository import Gst
@@ -81,11 +108,9 @@ class AudioCapture:
             chunks.append(np.frombuffer(buf.extract_dup(0, buf.get_size()), dtype=np.float32))
             timeout = 0
         if not chunks:
-            bus = self._pipeline.get_bus()
-            msg = bus.pop_filtered(Gst.MessageType.ERROR)
-            if msg:
-                err, _ = msg.parse_error()
-                raise SourceError(f"Audio capture failed: {err.message}")
+            message = _bus_error(self._pipeline)
+            if message:
+                raise SourceError(f"Audio capture failed: {message}")
             return np.zeros(0, dtype=np.float32)
         return np.concatenate(chunks)
 
@@ -94,6 +119,46 @@ class AudioCapture:
             from gi.repository import Gst
             self._pipeline.set_state(Gst.State.NULL)
             self._pipeline = None
+
+
+def _bus_error(pipeline) -> str | None:
+    from gi.repository import Gst
+    msg = pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR) if pipeline else None
+    if msg:
+        err, _ = msg.parse_error()
+        return err.message
+    return None
+
+
+class FirstWorkingCapture:
+    """Tries several ways of recording and keeps the first that opens."""
+
+    def __init__(self, factories):
+        self._factories = list(factories)
+        self._audio = None
+        self.label = "System audio"
+
+    def open(self) -> None:
+        errors = []
+        for factory in self._factories:
+            audio = factory()
+            try:
+                audio.open()
+            except SourceError as exc:
+                errors.append(str(exc))
+                continue
+            self._audio = audio
+            self.label = getattr(audio, "label", self.label)
+            return
+        raise SourceError(errors[-1] if len(errors) == 1 else " / ".join(errors))
+
+    def read(self) -> np.ndarray:
+        return self._audio.read()
+
+    def close(self) -> None:
+        if self._audio is not None:
+            self._audio.close()
+            self._audio = None
 
 
 class SoundcardCapture:
@@ -114,8 +179,10 @@ class SoundcardCapture:
 
     @staticmethod
     def pick_device():
-        import soundcard as sc
         import sys
+        if sys.platform == "win32":
+            _system_dlls_for_cffi()
+        import soundcard as sc
         if sys.platform == "win32":
             speaker = sc.default_speaker()
             return sc.get_microphone(id=str(speaker.name), include_loopback=True), "System audio"
@@ -137,6 +204,7 @@ class SoundcardCapture:
 
         def run():
             try:
+                _com_for_this_thread()
                 with device.recorder(samplerate=RATE, channels=1, blocksize=512) as rec:
                     started.set()
                     while not self._stop.is_set():
@@ -168,9 +236,45 @@ class SoundcardCapture:
             self._thread = None
 
 
+def _system_dlls_for_cffi() -> None:
+    """soundcard opens 'ole32' by its bare name; look it up in System32 directly
+    instead of searching PATH, which fails in some setups."""
+    import os
+    import cffi
+    if getattr(cffi.FFI.dlopen, "_goveehome", False):
+        return
+    original = cffi.FFI.dlopen
+    system = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+
+    def dlopen(self, name, flags=0):
+        if isinstance(name, str) and not os.path.dirname(name):
+            path = os.path.join(system, name if name.lower().endswith(".dll") else name + ".dll")
+            if os.path.isfile(path):
+                name = path
+        return original(self, name, flags)
+    dlopen._goveehome = True
+    cffi.FFI.dlopen = dlopen
+
+
+def _com_for_this_thread() -> None:
+    """Windows audio is reached through COM, which each thread has to switch on."""
+    import sys
+    if sys.platform != "win32":
+        return
+    import ctypes
+    try:
+        ctypes.windll.ole32.CoInitializeEx(None, 0)   # COINIT_MULTITHREADED
+    except (AttributeError, OSError):
+        pass
+
+
 def default_audio_capture():
     import sys
-    return SoundcardCapture() if sys.platform in ("win32", "darwin") else AudioCapture()
+    if sys.platform == "win32":
+        return FirstWorkingCapture([AudioCapture, SoundcardCapture])
+    if sys.platform == "darwin":
+        return SoundcardCapture()
+    return AudioCapture()
 
 
 @dataclass

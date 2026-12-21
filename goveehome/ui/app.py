@@ -101,11 +101,16 @@ class Application(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        # the app icon also when GoveeHome isn't installed system wide (source, Windows, macOS)
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(HERE / "icons"))
         Gtk.Window.set_default_icon_name(APP_ID)
         css = Gtk.CssProvider()
         css.load_from_path(str(HERE / "style.css"))
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        from goveehome.ui.theme import Appearance
+        self.appearance = Appearance(self.config)
+        self.appearance.apply()
         self._action("refresh", lambda *_: self.manager.discover(), ["<Primary>r", "F5"])
         self._action("toggle-sync", lambda *_: self._toggle_show("sync"), ["<Primary>1"])
         self._action("toggle-music", lambda *_: self._toggle_show("music"), ["<Primary>2"])
@@ -406,7 +411,8 @@ class Application(Adw.Application):
             copyright="© 2026 vanquish1905",
             license_type=Gtk.License.CUSTOM,
             license="Distributed under the Eclipse Public License 2.0.",
-            comments="Control Govee lights on Linux, sync them with your screen and music.\n\n"
+            comments="A light, open source desktop app for Govee lights: control them and sync them "
+                     "with your screen and music.\n\n"
                      "An independent project, not affiliated with or endorsed by Govee.",
         )
         about.present()

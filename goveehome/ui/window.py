@@ -4,7 +4,7 @@ import time
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
-from goveehome import APP_NAME
+from goveehome import APP_ID, APP_NAME
 from goveehome.models import Device
 from goveehome.ui.device_page import DevicePage
 from goveehome.ui.group_page import ALL_LIGHTS, GroupPage, edit_group_dialog
@@ -139,6 +139,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.app = app
         self.manager = app.manager
         self.set_default_size(1040, 760)
+        self.add_css_class("goveehome")
         self.set_size_request(360, 480)
         self._device_rows: dict[str, DeviceRow] = {}
         self._group_rows: dict[str, GroupRow] = {}
@@ -177,6 +178,12 @@ class MainWindow(Adw.ApplicationWindow):
         page = Adw.NavigationPage(title="GoveeHome", tag="sidebar")
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
+        brand = Gtk.Box(spacing=8)
+        brand.append(Gtk.Image(icon_name=APP_ID, pixel_size=22))
+        name = Gtk.Label(label=APP_NAME)
+        name.add_css_class("brand")
+        brand.append(name)
+        header.set_title_widget(brand)
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Search for lights")
         refresh.set_action_name("app.refresh")
         header.pack_start(refresh)
@@ -248,9 +255,8 @@ class MainWindow(Adw.ApplicationWindow):
         prev = before.sort_key()[0] if before is not None else None
         title = SECTION_TITLES.get(section)
         if title and section != prev:
-            label = Gtk.Label(label=title, xalign=0, margin_top=14, margin_start=12, margin_bottom=4)
-            label.add_css_class("heading")
-            label.add_css_class("dim-label")
+            label = Gtk.Label(label=title.upper(), xalign=0, margin_top=16, margin_start=12, margin_bottom=4)
+            label.add_css_class("sidebar-heading")
             row.set_header(label)
         else:
             row.set_header(None)

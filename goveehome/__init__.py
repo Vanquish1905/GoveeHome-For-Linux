@@ -1,6 +1,6 @@
-"""GoveeHome for Linux - control Govee lights from the Linux desktop."""
+"""GoveeHome - a small, open source desktop app for Govee lights."""
 
-__version__ = "1.8.10"
+__version__ = "1.8.11"
 APP_ID = "io.github.vanquish1905.GoveeHome"
-APP_NAME = "GoveeHome for Linux"
+APP_NAME = "GoveeHome"
 GITHUB_REPO = "Vanquish1905/GoveeHome-For-Linux"

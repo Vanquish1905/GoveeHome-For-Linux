@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "goveehome"
 dynamic = ["version"]
-description = "Control Govee lights on Linux and sync them with your screen"
+description = "Lightweight open source desktop app for Govee lights, with screen and music sync"
 readme = "README.md"
 authors = [{ name = "vanquish1905", email = "vanquish.16.3.1905@gmail.com" }]
 requires-python = ">=3.10"
@@ -40,7 +40,7 @@ version = { attr = "goveehome.__version__" }
 include = ["goveehome*"]
 
 [tool.setuptools.package-data]
-"goveehome.ui" = ["*.css"]
+"goveehome.ui" = ["*.css", "icons/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

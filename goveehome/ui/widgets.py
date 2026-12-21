@@ -15,11 +15,22 @@ def color_for_state(state) -> RGB | None:
     return state.color
 
 
+def rounded_rect(cr, x, y, w, h, r):
+    r = min(r, w / 2, h / 2)
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
 class ColorDot(Gtk.DrawingArea):
     """A filled circle showing a colour, or an empty ring for 'off / unknown'."""
 
-    def __init__(self, size: int = 14):
+    def __init__(self, size: int = 14, glow: bool = False):
         super().__init__()
+        self.glow = glow
         self.set_content_width(size)
         self.set_content_height(size)
         self.set_valign(Gtk.Align.CENTER)
@@ -33,6 +44,20 @@ class ColorDot(Gtk.DrawingArea):
 
     def _draw(self, _area, cr, width, height):
         r = min(width, height) / 2
+        if self.glow and self._rgb is not None:
+            # a soft halo, like the light it stands for
+            import cairo
+            r -= r * 0.28
+            halo = cairo.RadialGradient(width / 2, height / 2, r * 0.6, width / 2, height / 2, r / 0.72)
+            red, green, blue = (c / 255 for c in self._rgb)
+            halo.add_color_stop_rgba(0, red, green, blue, 0.45)
+            halo.add_color_stop_rgba(1, red, green, blue, 0.0)
+            cr.set_source(halo)
+            cr.paint()
+            cr.arc(width / 2, height / 2, r, 0, 2 * math.pi)
+            cr.set_source_rgb(red, green, blue)
+            cr.fill()
+            return
         cr.arc(width / 2, height / 2, r - 1, 0, 2 * math.pi)
         if self._rgb is None:
             fg = self.get_color()
@@ -66,22 +91,18 @@ class ColorStrip(Gtk.DrawingArea):
 
     def _draw(self, _area, cr, width, height):
         fg = self.get_color()
+        rounded_rect(cr, 0, 0, width, height, height / 2)
         if not self._colors:
-            cr.rectangle(0.5, 0.5, width - 1, height - 1)
-            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.3)
-            cr.set_line_width(1)
-            cr.stroke()
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.12)
+            cr.fill()
             return
+        cr.clip()
         n = len(self._colors)
         seg = width / n
         for i, c in enumerate(self._colors):
             cr.rectangle(i * seg, 0, seg + 0.5, height)
             cr.set_source_rgb(*(v / 255 for v in c))
             cr.fill()
-        cr.rectangle(0.5, 0.5, width - 1, height - 1)
-        cr.set_source_rgba(0, 0, 0, 0.25)
-        cr.set_line_width(1)
-        cr.stroke()
 
 
 class Swatch(Gtk.Button):

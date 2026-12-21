@@ -1,7 +1,8 @@
 # Setup guide
 
 This walks through everything from a fresh install to lights following your screen and
-music. Fedora is covered first, other distributions follow further down.
+music. **Windows users**: do step 1, then jump to [Windows](#windows) in step 3. Linux is
+covered with Fedora first, other distributions and macOS follow in step 3.
 
 1. [Prepare the lights](#1-prepare-the-lights)
 2. [Install on Fedora](#2-install-on-fedora)
@@ -10,6 +11,7 @@ music. Fedora is covered first, other distributions follow further down.
 5. [Set up screen sync](#5-set-up-screen-sync)
 6. [Music and effects](#6-music-and-effects)
 7. [Groups, timers, segment colours, animations and schedules](#7-groups-timers-segment-colours-animations-and-schedules)
+   (and [themes](#themes-and-the-glass-look))
 8. [Starting with the computer and running in the background](#8-starting-with-the-computer-and-running-in-the-background)
 9. [Optional: cloud API key](#9-optional-cloud-api-key)
 10. [Optional: Bluetooth](#10-optional-bluetooth)
@@ -91,7 +93,7 @@ make rpm
 ```
 
 ```bash
-sudo dnf install ~/rpmbuild/RPMS/noarch/goveehome-1.8.10-1.*.noarch.rpm
+sudo dnf install ~/rpmbuild/RPMS/noarch/goveehome-1.8.11-1.*.noarch.rpm
 ```
 
 ## 3. Install on other distributions, Windows and macOS
@@ -131,7 +133,10 @@ whether GoveeHome may use the network, allow it for private networks.
 What's different on Windows:
 
 - Screen sync captures the screen directly; choose the monitor on the screen sync page.
-- Music sync listens to what the PC plays (no extra setup).
+- Music sync listens to what the PC plays (no extra setup). If it says it can't record, check
+  that a playback device is set as default in *Settings → System → Sound*, and that
+  *Settings → Privacy & security → Microphone → Let desktop apps access your microphone* is
+  on (Windows counts recording the speakers as microphone access).
 - *Start with the computer* adds GoveeHome to the programs Windows starts at login
   (Task Manager → Startup apps).
 - *Check for Updates…* downloads the newest installer from the releases page and installs it
@@ -443,6 +448,13 @@ stops all of them.
   (from a deep red glow to warm white over the chosen minutes) or a **sunset** (the other
   way, then off). ▶ runs a schedule right away to try it. Schedules run while the app runs:
   turn on *Keep running when the window is closed* and *Start with the computer* (section 8).
+
+### Themes and the glass look
+
+*Preferences → Appearance* changes how the app looks: *System*, *Light* or *Dark*, one of
+eight themes (Classic is the plain GNOME look) and *Glass effects*, the see-through panels
+with a soft colour behind them. Switch the glass off if you prefer flat, solid surfaces;
+everything else stays the same. Changes apply straight away.
 
 ## 8. Starting with the computer and running in the background
 

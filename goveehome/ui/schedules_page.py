@@ -34,7 +34,7 @@ class SchedulesPage(Adw.NavigationPage):
             title="Schedules",
             description="Turn lights on or off, set a colour or wake up with a sunrise at set times. "
                         "Schedules run while the app runs, also in the background: turn on "
-                        "“Keep running when the window is closed” and “Start at login” in Preferences.")
+                        "“Keep running when the window is closed” and “Start with the computer” in Preferences.")
         self.page.add(self.group)
         self._rows: list[Gtk.Widget] = []
 
@@ -97,7 +97,7 @@ class SchedulesPage(Adw.NavigationPage):
         if not items:
             empty = Adw.ActionRow(title="No schedules yet",
                                   subtitle="Add one with + or pick one from Quick start")
-            empty.add_css_class("dim-label")
+            empty.add_css_class("placeholder-row")
             self.group.add(empty)
             self._rows.append(empty)
             return

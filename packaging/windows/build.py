@@ -50,6 +50,12 @@ SKIP = {
     "tcl", "tk", "gettext-tools", "gobject-introspection", "python-mako",
     "python-markdown", "meson", "ninja", "cmake",
 }
+# Single files from packages that are too big to take whole (their other
+# dependencies are already in the bundle).
+PARTS = {
+    # music sync: records what the speakers play (WASAPI loopback)
+    "gst-plugins-bad": ["lib/gstreamer-1.0/libgstwasapi2.dll", "lib/gstreamer-1.0/libgstwasapi.dll"],
+}
 # Pure Python packages from PyPI.
 PIP = ["mss", "soundcard"]
 
@@ -121,7 +127,7 @@ def resolve(packages):
     return sorted(seen)
 
 
-def unpack(archive, stage):
+def unpack(archive, stage, only=None):
     zstd = subprocess.run(["zstd", "-dc", str(archive)], check=True, capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(zstd)) as tar:
         for member in tar.getmembers():
@@ -129,6 +135,8 @@ def unpack(archive, stage):
                 continue
             member.name = member.name[len("ucrt64/"):]
             if not member.name or member.issym() or member.islnk():
+                continue
+            if only is not None and member.name not in only:
                 continue
             tar.extract(member, stage, filter="data")
 
@@ -198,7 +206,7 @@ BEGIN
       VALUE "FileVersion", "{version}"
       VALUE "ProductName", "GoveeHome"
       VALUE "ProductVersion", "{version}"
-      VALUE "LegalCopyright", "vanquish1905, GPL-3.0"
+      VALUE "LegalCopyright", "vanquish1905, EPL-2.0"
     END
   END
   BLOCK "VarFileInfo"
@@ -244,6 +252,13 @@ def main():
             archive.unlink()
             raise SystemExit(f"checksum mismatch for {info['filename']}, run again")
         unpack(archive, stage)
+    for name, files in PARTS.items():
+        info = packages[PREFIX + name]
+        archive = fetch(MIRROR + info["filename"], cache / info["filename"])
+        unpack(archive, stage, only=set(files))
+        missing = [f for f in files if not (stage / f).exists()]
+        if missing:
+            raise SystemExit(f"not found in {name}: {', '.join(missing)}")
 
     pyver = packages[PREFIX + "python"]["filename"].split("-")[5]
     pyver = ".".join(pyver.split(".")[:2])

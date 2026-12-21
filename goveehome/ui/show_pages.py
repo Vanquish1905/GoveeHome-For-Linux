@@ -153,8 +153,11 @@ class ShowPage(Adw.NavigationPage):
 
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        self.toggle = Gtk.Button(label="Start")
+        self.toggle = Gtk.Button()
+        self.toggle_content = Adw.ButtonContent(label="Start", icon_name="media-playback-start-symbolic")
+        self.toggle.set_child(self.toggle_content)
         self.toggle.add_css_class("suggested-action")
+        self.toggle.add_css_class("show-toggle")
         self.toggle.connect("clicked", self.on_toggle)
         header.pack_end(self.toggle)
         view.add_top_bar(header)
@@ -187,8 +190,9 @@ class ShowPage(Adw.NavigationPage):
         self.preview = PreviewArea(self.placeholder)
         frame.set_child(self.preview)
         group.add(frame)
-        self.status = Gtk.Label(xalign=0, margin_top=8, wrap=True, label="Not running")
-        self.status.add_css_class("dim-label")
+        self.status = Gtk.Label(xalign=0, margin_top=10, wrap=True, label="Not running",
+                                halign=Gtk.Align.START)
+        self.status.add_css_class("status-chip")
         group.add(self.status)
         self.details = Gtk.Label(xalign=0, wrap=True, visible=False, selectable=True)
         self.details.add_css_class("dim-label")
@@ -323,12 +327,16 @@ class ShowPage(Adw.NavigationPage):
     def on_state(self, running: bool, message: str | None):
         self.toggle.set_sensitive(True)
         if running:
-            self.toggle.set_label("Stop")
+            self.toggle_content.set_label("Stop")
+            self.toggle_content.set_icon_name("media-playback-stop-symbolic")
+            self.status.add_css_class("running")
             self.toggle.remove_css_class("suggested-action")
             self.toggle.add_css_class("destructive-action")
             self.status.set_label(f"Running · {self.engine.backend_name}")
         else:
-            self.toggle.set_label("Start")
+            self.toggle_content.set_label("Start")
+            self.toggle_content.set_icon_name("media-playback-start-symbolic")
+            self.status.remove_css_class("running")
             self.toggle.remove_css_class("destructive-action")
             self.toggle.add_css_class("suggested-action")
             self.status.set_label(message or "Not running")

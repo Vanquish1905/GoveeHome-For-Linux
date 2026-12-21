@@ -12,10 +12,13 @@ from goveehome.protocol.cloud import CloudError
 class PreferencesWindow(Adw.PreferencesWindow):
     def __init__(self, window):
         super().__init__(transient_for=window, modal=True, search_enabled=False)
-        self.set_default_size(620, 640)
+        self.set_default_size(700, 680)
+        self.add_css_class("goveehome")
         self.app = window.app
         self.config = self.app.config
         self.manager = self.app.manager
+
+        self.add(self._appearance_page())
 
         page = Adw.PreferencesPage(title="General", icon_name="preferences-system-symbolic")
         page.add(self._background_group())
@@ -27,6 +30,69 @@ class PreferencesWindow(Adw.PreferencesWindow):
         page.add(self._ble_group())
         page.add(self._blocked_group())
         self.add(page)
+
+    # appearance -------------------------------------------------------------------
+    def _appearance_page(self):
+        from goveehome.ui.theme import SCHEMES, THEMES, DEFAULT_THEME
+        appearance = self.app.appearance
+        settings = appearance.settings
+        page = Adw.PreferencesPage(title="Appearance", icon_name="applications-graphics-symbolic")
+
+        group = Adw.PreferencesGroup(title="Style")
+        row = Adw.ActionRow(title="Light or dark")
+        box = Gtk.Box(valign=Gtk.Align.CENTER)
+        box.add_css_class("linked")
+        first = None
+        for key, label in SCHEMES.items():
+            btn = Gtk.ToggleButton(label="System" if key == "system" else label,
+                                   active=settings.get("scheme", "system") == key)
+            if key == "system":
+                btn.set_tooltip_text(label)
+            if first is None:
+                first = btn
+            else:
+                btn.set_group(first)
+            btn.connect("toggled", lambda b, k=key: b.get_active() and appearance.change(scheme=k))
+            box.append(btn)
+        row.add_suffix(box)
+        group.add(row)
+
+        glass = Adw.SwitchRow(title="Glass effects",
+                              subtitle="See-through panels and a soft colour behind them",
+                              active=bool(settings.get("glass", True)))
+        glass.connect("notify::active", lambda r, _p: (appearance.change(glass=r.get_active()),
+                                                        self._theme_flow.queue_draw_all()))
+        group.add(glass)
+        page.add(group)
+
+        group = Adw.PreferencesGroup(title="Theme")
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                           max_children_per_line=4, min_children_per_line=2,
+                           column_spacing=10, row_spacing=10)
+        self._theme_flow = flow
+        flow.queue_draw_all = lambda: [b.preview.queue_draw() for b in self._theme_buttons]
+        self._theme_buttons = []
+        current = settings.get("theme", DEFAULT_THEME)
+        lead = None
+        for key, theme in THEMES.items():
+            btn = Gtk.ToggleButton(active=key == current)
+            btn.add_css_class("flat")
+            btn.add_css_class("theme-card")
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            btn.preview = ThemePreview(key, appearance)
+            card.append(btn.preview)
+            card.append(Gtk.Label(label=theme.name))
+            btn.set_child(card)
+            if lead is None:
+                lead = btn
+            else:
+                btn.set_group(lead)
+            btn.connect("toggled", lambda b, k=key: b.get_active() and appearance.change(theme=k))
+            flow.append(btn)
+            self._theme_buttons.append(btn)
+        group.add(flow)
+        page.add(group)
+        return page
 
     def _switch(self, group, section, key, title, subtitle=None, on_change=None):
         row = Adw.SwitchRow(title=title, subtitle=subtitle,
@@ -211,7 +277,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
         entries = self.manager.blocked()
         if not entries:
             row = Adw.ActionRow(title="No blocked lights")
-            row.add_css_class("dim-label")
+            row.add_css_class("placeholder-row")
             self.blocked_group.add(row)
             self._blocked_rows.append(row)
             return
@@ -325,3 +391,78 @@ def _ble_missing() -> str:
     if platform.MACOS:
         return "Install bleak (python3 -m pip install bleak) to use Bluetooth lights."
     return "Install the python3-bleak package to use Bluetooth lights."
+
+
+class ThemePreview(Gtk.DrawingArea):
+    """A small picture of the window in a theme: sidebar, a card and the accent."""
+
+    def __init__(self, theme_id: str, appearance):
+        super().__init__()
+        self.theme_id = theme_id
+        self.appearance = appearance
+        self.set_content_width(112)
+        self.set_content_height(70)
+        self.set_draw_func(self._draw)
+        Adw.StyleManager.get_default().connect("notify::dark", lambda *_: self.queue_draw())
+
+    def _draw(self, _area, cr, width, height):
+        import cairo
+        from goveehome.ui import theme
+        from goveehome.ui.widgets import rounded_rect
+        dark = Adw.StyleManager.get_default().get_dark()
+        t = theme.THEMES[self.theme_id]
+        pal = theme.palette(t, dark)
+        glass = bool(self.appearance.settings.get("glass", True))
+        accent = pal.get("accent_bg", (53, 132, 228))
+
+        def rgb(c, a=1.0):
+            cr.set_source_rgba(c[0] / 255, c[1] / 255, c[2] / 255, a)
+
+        rounded_rect(cr, 0.5, 0.5, width - 1, height - 1, 10)
+        cr.save()
+        cr.clip_preserve()
+        rgb(pal["window"])
+        cr.fill()
+        if glass:
+            glow = theme.hex_rgb(t.glow)
+            for cx, cy, c, a in ((0.1, 0.0, glow, 0.35 if dark else 0.25), (1.0, 1.0, accent, 0.25)):
+                g = cairo.RadialGradient(cx * width, cy * height, 0, cx * width, cy * height, width * 0.8)
+                g.add_color_stop_rgba(0, c[0] / 255, c[1] / 255, c[2] / 255, a)
+                g.add_color_stop_rgba(1, c[0] / 255, c[1] / 255, c[2] / 255, 0)
+                cr.set_source(g)
+                cr.paint()
+        # sidebar
+        cr.rectangle(0, 0, width * 0.3, height)
+        rgb(pal["sidebar"], 0.6 if glass else 1.0)
+        cr.fill()
+        rounded_rect(cr, 5, 9, width * 0.3 - 10, 7, 3.5)
+        rgb(accent, 0.35)
+        cr.fill()
+        for i in range(2):
+            rounded_rect(cr, 7, 22 + i * 10, width * 0.3 - 18, 4, 2)
+            rgb((128, 128, 128), 0.35)
+            cr.fill()
+        # card
+        x0 = width * 0.3 + 8
+        rounded_rect(cr, x0, 10, width - x0 - 8, height - 20, 6)
+        if glass:
+            rgb((255, 255, 255), 0.07 if dark else 0.65)
+        else:
+            rgb(pal["view"] if not dark else tuple(min(255, c + 14) for c in pal["window"]))
+        cr.fill()
+        rounded_rect(cr, x0 + 7, 18, (width - x0 - 22) * 0.55, 4, 2)
+        rgb((128, 128, 128), 0.45)
+        cr.fill()
+        # accent switch
+        sw_w, sw_h = 20, 11
+        rounded_rect(cr, width - 16 - sw_w, height - 18 - sw_h, sw_w, sw_h, sw_h / 2)
+        rgb(accent)
+        cr.fill()
+        cr.arc(width - 16 - sw_h / 2, height - 18 - sw_h / 2, sw_h / 2 - 2, 0, 6.2832)
+        rgb((255, 255, 255))
+        cr.fill()
+        cr.restore()
+        rounded_rect(cr, 0.5, 0.5, width - 1, height - 1, 10)
+        rgb((128, 128, 128), 0.3)
+        cr.set_line_width(1)
+        cr.stroke()

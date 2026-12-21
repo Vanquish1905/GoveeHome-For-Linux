@@ -1,7 +1,7 @@
 Name:           goveehome
-Version:        1.8.10
+Version:        1.8.11
 Release:        1%{?dist}
-Summary:        Control Govee lights on Linux and sync them with your screen
+Summary:        Lightweight open source desktop app for Govee lights
 
 License:        EPL-2.0
 URL:            https://github.com/Vanquish1905/GoveeHome-For-Linux
@@ -68,6 +68,8 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/*.metainfo.xml
 %{_userunitdir}/goveehome-sync.service
 
 %changelog
+* Mon Dec 21 2026 vanquish1905 <vanquish.16.3.1905@gmail.com> - 1.8.11-1
+- New look with themes, light and dark mode and glass effects; music sync on Windows fixed
 * Mon Dec 21 2026 vanquish1905 <vanquish.16.3.1905@gmail.com> - 1.8.10-1
 - Block lights that aren't yours, setting up lights without LAN Control
 * Sun Dec 20 2026 vanquish1905 <vanquish.16.3.1905@gmail.com> - 1.8.9-1

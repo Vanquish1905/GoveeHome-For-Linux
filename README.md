@@ -1,120 +1,89 @@
-# GoveeHome for Linux
+# GoveeHome
 
-Govee only ships its Home app for phones and Windows, so on Fedora or any other Linux desktop
-you're stuck picking up your phone every time you want to change a light. This is a native
-GTK 4 app that controls Govee lights straight from the desktop and makes them follow your
-screen and your music, like DreamView and music mode in the Govee PC app.
+A small, open source desktop app for Govee lights. It does what you open the official app
+for (switching lights, colours, scenes, screen sync, music sync) without the account, the
+cloud and the clutter. It talks to your lights directly over your own network, starts
+quickly and stays out of the way.
 
-It started on Linux and now also runs on **Windows** (installer on the
-[releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases)) and on
-**macOS** (with GTK from Homebrew).
+Runs on **Windows**, **Linux** and **macOS**.
 
 ![Screen sync](docs/screenshots/screen-sync.png)
 
-## What it does
+## Why
 
-**Control**
-- Finds your lights on the local network by itself (Govee LAN API, no account needed)
-- Power, brightness, colour, white temperature, saved colours and sleep timers
-- Groups, plus an *All lights* group
-- **Block a light** that isn't yours (a neighbour's on the same network): it's hidden for good
-  and this PC never sends it anything again
-- **Segment colours**: give every segment of a strip its own colour, like the segment
-  colouring in the Govee app. Click or drag over segments, pick a colour; gradients, rainbow,
-  alternating fills, brightness per segment, built-in and saved presets. Works over the LAN
-  (no account needed), Bluetooth or the cloud, and the light keeps the colours by itself
-- **Animations**: paint frame after frame, set the time per frame, fading and loop or back
-  and forth, or let *Make it run along* move your colours around the strip. Animations and
-  saved colours play on any light from the Effects page
-- **Import and export** your presets and animations as a JSON file to keep or share them
-- **Schedules**: turn lights on or off, set a colour, the brightness or segment colours, start
-  a light show, or wake up with a sunrise and fall asleep with a sunset, on chosen days
+Govee's own desktop app is big, wants an account, routes simple things through the cloud and
+keeps adding things most people never use. GoveeHome is the opposite:
 
-**Screen sync**: the lights take their colours from your screen, in one of three styles:
-- *Parts of the screen* (the default): the screen is split into 50 parts (10×5), or 9 parts
-  (3×3) with *Detailed* off, and each part's colour is tracked. Every segment of a light
-  shows the colour of the part it sits next to (from the light's mounting), at full colour
-  with the brightness of the screen; lights that show one colour get the colour and the
-  brightness of the screen
-- *Whole light, like GoveeScreen*: every light shows the colour of the screen (its most
-  present vivid colour, or its average) and its brightness follows how bright the screen
-  is. This is a port of the screen sync of [GoveeScreen](https://github.com/Baba0bab/GoveeScreen)
-- *Zones per segment* (advanced): free zones along the screen edges, with more tuning
-- *Colour strength* sends the colours clearly instead of as the pale mixes screen averages
-  are, which lights would show as white. Grey and white areas stay neutral
-- Segment capable lights (TV backlights, light bars, RGBIC strips, ...) get one colour per
-  segment from the part of the screen they sit next to; other lights get the colour of
-  their zone
-- Mounting presets for TV and monitor backlights, single edges, columns and light bar pairs
-  like the H6056 Flow Plus (one bar on each side of the screen)
-- *Follow the video*: when a film or game runs in a window, the lights take their colours
-  from it instead of the white page or desktop around it
-- A *colour test* that finds out whether a light understands segment streaming or only
-  plain colours, and sets it up accordingly
-- *Check capture colours*: shows red, green and blue on the screen, checks they are captured
-  as such, and corrects captures that swap colour channels (a KDE Plasma bug)
-- An *Identify* test that shows on the light which side of the screen each segment follows,
-  and a live colour strip per light showing exactly what it is being sent
-- Colours that match: every screen pixel counts, mixing happens in linear light and the
-  result is gamma corrected for LEDs; per-light white balance on top
-- *Vividness*, like Saturation in Govee's own PC app: screen colours are turned into clean
-  light colours. That matters a lot for lights with white LEDs (RGBWW / RGBICWW, like the
-  H6056), which otherwise show every mixed colour as white
-- Fast: in testing on X11, about 35 ms from a change on the screen to the command leaving
-  the PC; glitch frames are filtered out and films with black bars are handled
-- Works on Wayland (GNOME, KDE Plasma) through the screen share portal, on X11, and on
-  Sway/Hyprland through `grim`. On KDE it asks for plain RGB frames, respects KWin's buffer
-  limit, and a *colour boost* restores the colour of the washed-out picture KDE delivers
-  when HDR is on
+- **Local first.** Lights are found and controlled over your network with Govee's LAN API.
+  No login, nothing sent to a server. An API key is optional, for lights that only work
+  through the cloud.
+- **Just the useful parts.** Light control, screen sync, music sync, effects, segment
+  colours, schedules. No feeds, no shop, no AI features.
+- **Native.** A GTK 4 app, not a web page in a browser engine. Close the window and it's
+  gone, unless you ask it to keep a light show running in the background.
+- **Open source.** Every line is in this repository, under the Eclipse Public License 2.0.
 
-**Music sync**: the lights react to whatever the PC plays, straight from the audio output
-(no microphone). Six modes (spectrum, mirrored spectrum, energy, beat pulse, bass glow,
-rolling), 25 colour palettes including your own colours, a *Feel* setting (flowing: colours
-glide with the music; jumpy: flashes and colour jumps on every beat) and a *Sensitivity*
-that decides how much of the music the lights react to.
+Independent project, not made by or affiliated with Govee.
 
-**Effects**: 143 effects rendered on the PC, no cloud needed, with live animated previews on
-the effects page:
-- *Slow and smooth* (15): nothing jumps; colours change gradually and moving lights glide
-  LED by LED. Travelling light, two travellers, colour journey, slow comet, Christmas
-  (red, green and warm white slowly travelling around the strip), lightning storm (shifting
-  blues with strikes at irregular moments), ember glow, calm ocean, starlight and more
-- *Animated* (42): moving, multi-coloured animations like juggle, bouncing balls, ripple,
-  confetti, meteor shower, colour rain, pacifica, fireflies, hyperspace and plasma ball
-- *Patterns* (26): colour patterns that sit still or drift slowly: bands (candy cane,
-  bumblebee, fire and ice, retro, vaporwave…), soft waves, dots like a string of bulbs
-  (fairy lights, retro bulbs, ice crystals…), blocks and patterns mirrored from the middle.
-  *Size* sets how wide the bands are, *Speed* how fast they drift
-- *Your paintings*: the segment colours and animations you made yourself (see below)
-- *Moods* (16): slowly flowing colour worlds like peacock, unicorn, synthwave and glacier
-- *Colourful*, *Your colours*, *Nature* and *Party and seasons*
-- Speed, brightness, size, direction and up to three of your own colours
+## Download
 
-**For every light show you choose which lights take part**, one by one, all at once or by
-group.
+| System | How |
+| --- | --- |
+| Windows 10 / 11 | `GoveeHome-Setup-<version>.exe` from the [releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases). Updates itself from the app menu. |
+| Fedora, Ubuntu, Arch, openSUSE | `git clone` this repository and run `./install.sh` (below) |
+| macOS | GTK from Homebrew, then run from the repository or use the `.dmg` from the releases page |
+
+Then switch on **LAN Control** for each light in the Govee Home phone app (light settings →
+LAN Control). That's the step most people miss. Step by step instructions for every system,
+the firewall and screen sync are in **[SETUP.md](SETUP.md)**.
+
+## Features
+
+**Your lights**
+- Found on the network by themselves; power, brightness, colour, white, saved colours and
+  sleep timers
+- **Segment colours**: give every segment of a strip its own colour, with gradients,
+  rainbow and alternating fills, brightness per segment and saved presets. The light keeps
+  them after the app is closed
+- **Animations**: paint frame by frame, or let *Make it run along* move your colours around
+  the strip. Import and export them as a file to keep or share
+- **Groups**, including an *All lights* group
+- **Schedules**: lights on or off, a colour, a light show, or wake up with a sunrise, on
+  chosen days
+- **Block a light that isn't yours**, like a neighbour's on the same network: it's hidden
+  and your computer never sends it anything again
+
+**Screen sync**: the lights follow your screen. The picture is split into 50 parts (or 9),
+and each segment shows the part of the screen it sits next to. About 35 ms from screen to
+light in testing, films with black bars and videos in a window are handled, and colours stay
+colourful instead of washing out to white. Three styles, mounting presets for TV
+backlights, monitors and light bars, a colour test and an identify test per light.
+
+**Music sync**: the lights react to whatever the computer plays, straight from the sound
+output, no microphone. Six modes, 25 palettes or your own colours, *flowing* or *jumpy*.
+
+**Effects**: 143 effects that run on the computer, with live previews: slow and smooth
+ones, animations, patterns, moods, seasons, and your own paintings.
 
 **Around it**
-- Starts with the computer if you like (one switch in the menu), keeps running in the
-  background, turns the lights off when the PC sleeps or shuts down and back on when it wakes
-- Updates never touch your settings, presets and animations; a backup is made before every
-  update and can be restored from Preferences
-- Updates itself from GitHub: the app tells you when there's a new version and installs it
-- Optional Govee API key: lights without LAN control, your own light names, scenes and DIY
-  scenes, single-segment colours and the lights' own microphone music modes
-- Optional Bluetooth for lights without Wi-Fi
-- A command line tool for scripts, keyboard shortcuts and running light shows as a service
-
-The Govee app's AI features (AI lighting bot, AI scene generation) are not part of this.
+- Themes (Graphite, Ocean, Forest, Ember, Rose, Sand, Midnight or the classic look), light
+  and dark mode, and an optional glass look, all in *Preferences → Appearance*
+- Starts with the computer if you like and keeps a light show going in the background;
+  lights follow the computer to sleep and back
+- Settings, presets and animations are backed up before every update and never touched by it
+- Optional Govee API key (lights without LAN Control, scenes, the lights' own music modes)
+  and optional Bluetooth
+- `goveehome-cli` for scripts and keyboard shortcuts
 
 | Effects | Music |
 | --- | --- |
 | ![Effects](docs/screenshots/effects.png) | ![Music](docs/screenshots/music.png) |
-| **A light** | **A group** |
-| ![Light page](docs/screenshots/light.png) | ![Group](docs/screenshots/group.png) |
+| **A light** | **Appearance** |
+| ![Light page](docs/screenshots/light.png) | ![Appearance](docs/screenshots/appearance.png) |
 
-## Install
+![Light mode with the Ocean theme](docs/screenshots/light-theme.png)
 
-On Fedora:
+## Install on Linux
 
 ```bash
 git clone https://github.com/Vanquish1905/GoveeHome-For-Linux.git
@@ -128,13 +97,11 @@ cd GoveeHome-For-Linux
 ./install.sh
 ```
 
-On **Windows**: download `GoveeHome-Setup-<version>.exe` from the
-[releases page](https://github.com/Vanquish1905/GoveeHome-For-Linux/releases) and run it.
-It brings everything it needs, adds the firewall rule for the lights and updates itself
-from the app menu.
+The installer sets up everything it needs (Python 3.10+, GTK 4.10+, libadwaita 1.4+,
+PyGObject, numpy, Pillow, GStreamer) with `dnf`, `apt`, `pacman` or `zypper`. Already
+installed? Use *Check for Updates…* in the app menu.
 
-On **macOS**: install GTK with [Homebrew](https://brew.sh), then run GoveeHome from the
-repository folder or use the `.dmg` from the releases page:
+## Install on macOS
 
 ```bash
 brew install python gtk4 libadwaita pygobject3 adwaita-icon-theme numpy pillow
@@ -148,18 +115,8 @@ python3 -m pip install --user --break-system-packages mss soundcard
 python3 -m goveehome
 ```
 
-Then turn on **LAN Control** for each light in the Govee Home phone app (light settings,
-toggle "LAN Control"). That switch is the step most people miss.
-
-Already installed? Use *Check for Updates…* in the app menu, or see
-[Updating](SETUP.md#12-updating).
-
-The full walkthrough, including Ubuntu, Arch, openSUSE, Windows, macOS, the firewall, setting up screen sync
-and getting the colours right, is in **[SETUP.md](SETUP.md)**.
-
-Requirements: Python 3.10+, GTK 4.10+, libadwaita 1.4+ (Fedora 39 or newer, Ubuntu 24.04 or
-newer), PyGObject, numpy, Pillow and GStreamer with the base, good and PipeWire plugins. The
-installer takes care of all of it.
+Music sync on a Mac needs the free BlackHole audio driver to hear what the Mac plays; see
+[SETUP.md](SETUP.md#macos).
 
 ## Lights
 
@@ -245,7 +202,8 @@ when they're big enough to see.
 **Zones per segment.**
 
 1. **Capture.** On Wayland the screen comes through `xdg-desktop-portal` and PipeWire, on X11
-   through X shared memory, both in a GStreamer pipeline. A leaky queue makes sure only the
+   through X shared memory, both in a GStreamer pipeline; on Windows and macOS it's read with
+   `mss`. A leaky queue makes sure only the
    newest frame is ever processed, so delay can't build up. Lanczos scaling shrinks the
    frame to 640×360 using every screen pixel, then it's averaged down to 160×90.
 2. **Find the picture.** If the capture comes out washed out (KDE with HDR, pale content),
@@ -280,6 +238,8 @@ limited and far too slow.
 python3 -m goveehome                      # run from the checkout
 python3 -m pytest                         # tests
 python3 tools/fake_light.py --count 4     # pretend to be four lights on 127.0.0.x
+python3 packaging/windows/build.py        # Windows installer, built on Linux
+sh packaging/macos/build-app.sh           # macOS app and .dmg
 ```
 
 With the fake lights running, the app and the CLI behave as if real lights were on the
@@ -292,14 +252,16 @@ Layout of the code:
 ```
 goveehome/
   protocol/   lan.py (UDP API), razer.py (segment frames), ble.py, cloud.py
-  capture/    gst.py (shared GStreamer pipeline), portal.py (Wayland), x11.py, grim.py, pattern.py
+  capture/    gst.py (shared GStreamer pipeline), portal.py (Wayland), x11.py, grim.py,
+              screen.py (Windows, macOS), pattern.py
   sync/       engine.py (light show loop), zones.py (screen layouts), colors.py (colour picking,
               gamma, smoothing), letterbox.py, music.py, effects.py, palettes.py
   manager.py  device list and groups, picks LAN / Bluetooth / cloud per light
   skus.py     what the app knows about each model
   power.py    follows sleep / shutdown through logind
+  platform.py what differs between Linux, Windows and macOS
   updater.py  checks GitHub and installs new versions
-  ui/         GTK 4 + libadwaita interface
+  ui/         GTK 4 + libadwaita interface, theme.py has the themes and the glass look
   cli.py      goveehome-cli
 ```
 
@@ -321,7 +283,7 @@ These projects and docs made this possible and are worth a look:
 - [govee-h6056](https://tessl.io/registry/jbaruch/govee-h6056) notes on the H6056 segment
   layout
 
-None of them is a desktop app with screen sync for Linux, which is the gap this fills.
+None of them is a complete desktop app with screen sync, which is the gap this fills.
 
 ## Disclaimer
 

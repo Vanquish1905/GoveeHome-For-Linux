@@ -45,12 +45,14 @@ class ControlPage(Adw.NavigationPage):
     # building -----------------------------------------------------------------
     def build_summary(self):
         group = Adw.PreferencesGroup()
-        box = Gtk.Box(spacing=16, margin_bottom=6)
-        self.big_dot = ColorDot(56)
+        box = Gtk.Box(spacing=18)
+        box.add_css_class("card")
+        box.add_css_class("hero")
+        self.big_dot = ColorDot(84, glow=True)
         box.append(self.big_dot)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, spacing=2)
         self.title_label = Gtk.Label(xalign=0, wrap=True)
-        self.title_label.add_css_class("title-2")
+        self.title_label.add_css_class("title-1")
         self.status_label = Gtk.Label(xalign=0, wrap=True)
         self.status_label.add_css_class("dim-label")
         text.append(self.title_label)

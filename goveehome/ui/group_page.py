@@ -63,7 +63,7 @@ class GroupPage(ControlPage):
             self._member_rows.append(row)
         if not devices:
             row = Adw.ActionRow(title="No lights in this group yet")
-            row.add_css_class("dim-label")
+            row.add_css_class("placeholder-row")
             self.members_group.add(row)
             self._member_rows.append(row)
 

@@ -75,6 +75,11 @@ DEFAULTS: dict = {
     "segment_presets": [],        # [{"name": ..., "colours": ["#rrggbb", ...]}]
     "animations": [],             # see goveehome.paintings
     "schedules": [],              # see goveehome.schedules
+    "appearance": {
+        "scheme": "system",       # "system", "light" or "dark"
+        "theme": "graphite",      # see goveehome/ui/theme.py
+        "glass": True,            # see-through panels and soft colour in the background
+    },
     "background": {
         "keep_running": True,     # keep a running light show going when the window closes
         "autostart": False,
