@@ -361,6 +361,13 @@ class Analyzer:
         return Analysis(bands, level, beat, centroid)
 
 
+# A recording that delivers nothing for this long is opened again. During a
+# pause the audio can stop altogether (PipeWire suspends an idle output,
+# WASAPI loopback sends nothing while silent), and some setups don't start
+# delivering again when the music continues.
+NO_AUDIO_REOPEN = 3.0
+
+
 class MusicSource(Source):
     kind = "music"
 
@@ -376,6 +383,8 @@ class MusicSource(Source):
         self._roll = np.zeros((64, 3), dtype=np.float32)
         self._frame: np.ndarray | None = None
         self.analysis: Analysis | None = None
+        self._audio_at: float | None = None      # when samples last came in
+        self._reopen_at = 0.0                     # when we last tried to reopen
 
     @property
     def section(self) -> dict:
@@ -389,6 +398,27 @@ class MusicSource(Source):
     def close(self) -> None:
         if self.audio is not None:
             self.audio.close()
+            self.audio = None
+
+    def _read_audio(self, now: float) -> np.ndarray:
+        """Samples since the last frame; reopens a recording that went quiet."""
+        samples = self.audio.read() if self.audio is not None else np.zeros(0, dtype=np.float32)
+        if len(samples):
+            self._audio_at = now
+            return samples
+        if self._audio_at is None:
+            self._audio_at = now
+        if now - self._audio_at > NO_AUDIO_REOPEN and now - self._reopen_at > NO_AUDIO_REOPEN:
+            self._reopen_at = now
+            log.debug("no audio for %.0f s, opening the recording again", now - self._audio_at)
+            self.close()
+            try:
+                self.open()
+            except SourceError as exc:
+                # try again later; the lights stay dark meanwhile
+                log.warning("could not open the recording again: %s", exc)
+                self.audio = None
+        return samples
 
     def fps(self) -> int:
         return int(self.section.get("fps", 40))
@@ -403,7 +433,7 @@ class MusicSource(Source):
 
     def render(self, targets, now):
         s = self.section
-        self.analyzer.feed(self.audio.read())
+        self.analyzer.feed(self._read_audio(now))
         a = self.analyzer.analyze(now, float(s.get("sensitivity", 1.0)))
         self.analysis = a
         dt = min(0.2, now - self._last) if self._last else 0.0

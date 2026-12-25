@@ -256,3 +256,59 @@ def test_flowing_feel_has_no_sudden_jumps(tmp_path):
     flowing = _run_music(tmp_path, mode="pulse", feel="flowing")
     big = lambda o: (np.abs(np.diff(o, axis=0)).max(axis=(1, 2)) > 80).mean()
     assert big(jumpy) > 0.02 and big(flowing) == 0
+
+
+class StallingAudio:
+    """Plays, then the recording stream dies during a pause (no data any more,
+    even when the music plays again) until it is opened again."""
+
+    label = "stalling"
+    opened = 0
+
+    def __init__(self):
+        self.reads = 0
+
+    def open(self):
+        StallingAudio.opened += 1
+        self.reads = 0
+
+    def close(self):
+        pass
+
+    def read(self):
+        self.reads += 1
+        if StallingAudio.opened == 1 and self.reads > 80:
+            return np.zeros(0, dtype=np.float32)        # stuck
+        return tone(60 if self.reads % 10 < 2 else 3000, 0.025, 0.6)
+
+
+def test_music_reopens_a_recording_that_stopped_delivering(tmp_path):
+    config = Config(tmp_path / "c.json")
+    config.section("music").update(mode="energy", feel="jumpy")
+    StallingAudio.opened = 0
+    src = music.MusicSource(config, audio_factory=StallingAudio)
+    src.open()
+    tg = [Target(Device("a"), {}, [(0, 0, 1, 1)] * 4, np.linspace(0, 1, 4), Smoother())]
+    out = [src.render(tg, i / 40)["a"].copy() for i in range(40 * 10)]
+    assert StallingAudio.opened >= 2
+    late = np.array(out[-80:])
+    assert np.abs(np.diff(late, axis=0)).mean() > 1      # the lights move again
+
+
+class BrokenReopen(StallingAudio):
+    def open(self):
+        super().open()
+        if StallingAudio.opened > 1:
+            raise music.SourceError("device gone")
+
+
+def test_music_keeps_trying_when_reopening_fails(tmp_path):
+    config = Config(tmp_path / "c.json")
+    StallingAudio.opened = 0
+    src = music.MusicSource(config, audio_factory=BrokenReopen)
+    src.open()
+    tg = [Target(Device("a"), {}, [(0, 0, 1, 1)] * 4, np.linspace(0, 1, 4), Smoother())]
+    for i in range(40 * 12):
+        out = src.render(tg, i / 40)["a"]
+    assert np.isfinite(out).all()
+    assert StallingAudio.opened >= 3                     # retried, didn't crash
