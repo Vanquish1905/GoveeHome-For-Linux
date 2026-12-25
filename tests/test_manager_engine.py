@@ -248,3 +248,34 @@ def test_cli_colour_test_turns_streaming_off_when_only_plain_colours_work(tmp_pa
     result = cli.colour_test(m, neon)
     assert "plain colours work" in result
     assert m.stream_settings(neon)["streaming"] is False
+
+
+def test_streaming_is_switched_on_again_when_music_resumes(tmp_path, monkeypatch):
+    """Paused music: only unchanged keepalive frames go out. The light may drop
+    out of streaming mode meanwhile, so it's switched on again when colours
+    move again; otherwise it ignores everything after the pause."""
+    from goveehome import manager as manager_mod
+
+    m = make_manager(tmp_path)
+    tv = m.devices["tv"] = Device("tv", sku="H6199", ip="10.0.0.1")
+    clock = [100.0]
+    monkeypatch.setattr(manager_mod.time, "monotonic", lambda: clock[0])
+
+    def frames(color, seconds, every):
+        end = clock[0] + seconds
+        while clock[0] < end:
+            m.stream(tv, [color] * 15)
+            clock[0] += every
+
+    enables = lambda: [c[0] for c in m.lan.calls].count("stream_enable")
+    frames((200, 0, 0), 2, 0.025)            # music
+    assert enables() == 1
+    for _ in range(3):
+        frames((0, 0, 0), 10, 1.0)          # paused: keepalive once a second
+        frames((0, 200, 0), 2, 0.025)        # playing again
+    assert enables() == 4
+    # colours that keep changing never switch it on again
+    for i in range(400):
+        m.stream(tv, [(i % 255, 0, 0)] * 15)
+        clock[0] += 0.025
+    assert enables() == 4

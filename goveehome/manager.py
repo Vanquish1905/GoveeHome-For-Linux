@@ -599,9 +599,18 @@ class DeviceManager:
             # Switch streaming on once. Repeating it while frames flow makes
             # some lights blink; only after a pause (the light may have left
             # streaming mode by itself) is it sent again.
+            # A pause also counts when only unchanged keepalive frames came in
+            # (paused music, a still picture): the light may have left
+            # streaming mode meanwhile and would ignore the new colours.
             last = entry["last_frame"]
-            if last is None or now - last > STREAM_GAP:
+            key = tuple(tuple(int(v) for v in c) for c in colors)
+            changed = key != entry.get("colors")
+            still_since = entry.get("changed_at", now)
+            if last is None or now - last > STREAM_GAP or (changed and now - still_since > STREAM_GAP):
                 self.lan.stream_enable(device.ip, True)
+            if changed:
+                entry["colors"] = key
+                entry["changed_at"] = now
             entry["last_frame"] = now
             self.lan.stream_colors(device.ip, colors, settings.get("gradient", True))
             return
